@@ -10,7 +10,7 @@ Die Teilnahme ist freiwillig. Die Verbindung geht immer von deinem Home Assistan
 | --- | --- | --- |
 | Verbindung | Kopplung mit dem Mitgliedskonto; Energiegemeinschaft, Mitgliedsnummer, Rolle, Zählpunkte und Verbindungsstatus als Sensoren | verfügbar |
 | Viertelstunden- und Tageswerte | Viertelstundenwerte der EEG als Langzeitstatistik; Tageswerte des letzten vollständigen Tages für dich und für die ganze EEG, mit Anteil aus der EEG | verfügbar, nur Empfang, abschaltbar |
-| Überschuss-Vorschau | Vorschau der ganzen EEG bis Ende morgen: „EEG-Überschuss“, „EEG-Überschuss jetzt“ und „Nächstes Überschuss-Fenster“ | verfügbar ab 0.5.0, nur Empfang, abschaltbar |
+| Überschuss-Vorschau | Vorschau der ganzen EEG bis Ende morgen: „EEG-Überschuss“, „EEG-Überschuss jetzt“ und „Nächstes Überschuss-Fenster“ | verfügbar ab 0.5.0, nur Empfang, standardmäßig aus |
 | Haushaltsprofil | nach Freigabe an die EEG-Verwaltung: erkannte Geräte, ergänzende Angaben und Lieferverträge | verfügbar, standardmäßig aus |
 | Meine Angaben | Geräte in „Meine Angaben“ eintragen: PV-Anlage, Batteriespeicher, Wärmepumpe und E-Auto mit Leistung bzw. Kapazität; eigene Freigabe | verfügbar ab 0.4.0, standardmäßig aus |
 | Live-Erzeugung teilen | nach Freigabe je Viertelstunde der Mittelwert deiner PV-Leistung für die Vorschau der EEG | verfügbar ab 0.5.0, standardmäßig aus |
@@ -114,7 +114,7 @@ Mit den Viertelstundenwerten holt Home Assistant alle 12 Stunden auch die Tagesw
 
 ## Überschuss-Vorschau der EEG
 
-Die Vorschau zeigt, wann die ganze EEG voraussichtlich mehr Strom erzeugt, als ihre Mitglieder verbrauchen. Sie enthält nur Summen der Gemeinschaft, keine Werte einzelner Mitglieder. Home Assistant holt sie eine Minute nach jeder Viertelstunde; sie reicht bis Ende morgen.
+Die Vorschau zeigt, wann die ganze EEG voraussichtlich mehr Strom erzeugt, als ihre Mitglieder verbrauchen. Sie enthält nur Summen der Gemeinschaft, keine Werte einzelner Mitglieder. Sie ist standardmäßig aus; schalte im Dialog **Überschuss-Vorschau abrufen · nur Empfang** ein. Dann holt Home Assistant sie eine Minute nach jeder Viertelstunde; sie reicht bis Ende morgen.
 
 - **EEG-Überschuss** (kW): erwarteter Überschuss in der laufenden Viertelstunde. Ein negativer Wert heißt, die EEG braucht mehr, als sie erzeugt. In den Attributen stehen Erzeugung, Verbrauch und das Verfahren der laufenden Viertelstunde sowie unter `forecast` die ganze Vorschau.
 - **EEG-Überschuss jetzt**: an, wenn der erwartete Überschuss die Schwelle erreicht. Die Schwelle stellst du im ersten Schritt des Dialogs ein, Standard ist 4 kW.

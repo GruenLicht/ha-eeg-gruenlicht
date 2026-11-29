@@ -169,7 +169,7 @@
         },
         "data_description": {
           "import_energy": "Home Assistant holt die Werte, es wird nichts gesendet.",
-          "forecast": "Nur Summen der ganzen Gemeinschaft, es wird nichts gesendet.",
+          "forecast": "Nur Summen der ganzen Gemeinschaft, es wird nichts gesendet. Standardmäßig aus.",
           "surplus_threshold_kw": "Überschuss der ganzen EEG in kW, Standard 4 kW.",
           "report_profile": "Geht an die EEG-Verwaltung, nicht in „Meine Angaben“.",
           "meine_angaben": "Nur mit dieser Freigabe erscheinen die Geräte in „Meine Angaben“.",

@@ -105,7 +105,7 @@ async def test_no_daily_sensors_without_import(hass: HomeAssistant, aioclient_mo
 
 async def test_surplus_forecast_sensors(hass: HomeAssistant, aioclient_mock) -> None:
     aioclient_mock.get(f"{BASE}/eeg/surplus-forecast", json=_forecast(), headers={"ETag": '"v1"'})
-    entry = await _setup(hass, aioclient_mock)
+    entry = await _setup(hass, aioclient_mock, {"forecast": True})
 
     surplus = _state(hass, "sensor", "eeg_surplus")
     assert float(surplus.state) == 5.0  # laufende Viertelstunde
@@ -142,7 +142,7 @@ async def test_surplus_forecast_sensors(hass: HomeAssistant, aioclient_mock) -> 
 
 async def test_threshold_and_negative_surplus(hass: HomeAssistant, aioclient_mock) -> None:
     aioclient_mock.get(f"{BASE}/eeg/surplus-forecast", json=_forecast(surpluses=(0.0, -3.0, 2.0, 9.0, 9.5)))
-    await _setup(hass, aioclient_mock, {"surplus_threshold_kw": 8.0})
+    await _setup(hass, aioclient_mock, {"forecast": True, "surplus_threshold_kw": 8.0})
     assert float(_state(hass, "sensor", "eeg_surplus").state) == -3.0
     assert _state(hass, "binary_sensor", "eeg_surplus_now").state == "off"
     window = _state(hass, "sensor", "next_surplus_window")
@@ -151,8 +151,8 @@ async def test_threshold_and_negative_surplus(hass: HomeAssistant, aioclient_moc
     assert dt_util.parse_datetime(window.state) > dt_util.utcnow()
 
 
-async def test_no_forecast_sensors_when_switched_off(hass: HomeAssistant, aioclient_mock) -> None:
-    await _setup(hass, aioclient_mock, {"forecast": False})
+async def test_no_forecast_until_switched_on(hass: HomeAssistant, aioclient_mock) -> None:
+    await _setup(hass, aioclient_mock)
     assert er.async_get(hass).async_get_entity_id("sensor", DOMAIN, "M-1_eeg_surplus") is None
     assert not [c for c in aioclient_mock.mock_calls if "surplus-forecast" in str(c[1])]
     status = [c for c in aioclient_mock.mock_calls if str(c[1]).endswith("/home-assistant/status")]

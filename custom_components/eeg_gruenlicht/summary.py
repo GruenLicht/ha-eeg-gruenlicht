@@ -212,7 +212,7 @@ def _receive(options: dict[str, Any], lang: str) -> list[str]:
     t = _T[lang]
     return [
         t["import_on"] if options.get(CONF_IMPORT_ENERGY, True) else t["import_off"],
-        t["forecast_on"] if options.get(CONF_FORECAST, True) else t["forecast_off"],
+        t["forecast_on"] if options.get(CONF_FORECAST, False) else t["forecast_off"],
     ]
 
 

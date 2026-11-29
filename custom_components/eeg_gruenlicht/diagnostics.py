@@ -115,7 +115,7 @@ async def async_get_config_entry_diagnostics(hass: HomeAssistant, entry: ConfigE
         "home_assistant_version": HA_VERSION,
         "consents": {
             "import_energy": bool(options.get(CONF_IMPORT_ENERGY, True)),
-            "forecast": bool(options.get(CONF_FORECAST, True)),
+            "forecast": bool(options.get(CONF_FORECAST, False)),
             "report_profile": bool(options.get(OPT_REPORT)),
             "meine_angaben": bool(options.get(OPT_MEINE_ANGABEN)),
             "live_generation": bool(options.get(OPT_LIVE)),

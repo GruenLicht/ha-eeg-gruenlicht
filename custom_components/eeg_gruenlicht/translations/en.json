@@ -169,7 +169,7 @@
         },
         "data_description": {
           "import_energy": "Home Assistant fetches the values, nothing is sent.",
-          "forecast": "Only totals of the whole community, nothing is sent.",
+          "forecast": "Only totals of the whole community, nothing is sent. Off by default.",
           "surplus_threshold_kw": "Surplus of the whole community in kW, default 4 kW.",
           "report_profile": "Goes to the community administration, not to “Meine Angaben”.",
           "meine_angaben": "Only with this consent do the devices appear in “Meine Angaben”.",

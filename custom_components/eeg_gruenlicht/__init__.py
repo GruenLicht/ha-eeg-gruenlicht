@@ -79,7 +79,8 @@ def status_payload(entry: ConfigEntry) -> dict[str, object]:
 
 
 def forecast_enabled(entry: ConfigEntry) -> bool:
-    return bool(entry.options.get(CONF_FORECAST, True))
+    # Erst nach dem Einschalten im Dialog: ungefragt legt das Plugin keine Vorschau ab.
+    return bool(entry.options.get(CONF_FORECAST, False))
 
 
 async def async_setup_entry(hass: HomeAssistant, entry: GruenLichtConfigEntry) -> bool:

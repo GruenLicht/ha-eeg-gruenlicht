@@ -406,7 +406,7 @@ class GruenLichtOptionsFlow(OptionsFlow):
             data_schema=vol.Schema(
                 {
                     vol.Required(CONF_IMPORT_ENERGY, default=opts.get(CONF_IMPORT_ENERGY, True)): bool,
-                    vol.Required(CONF_FORECAST, default=bool(opts.get(CONF_FORECAST, True))): bool,
+                    vol.Required(CONF_FORECAST, default=bool(opts.get(CONF_FORECAST, False))): bool,
                     vol.Optional(
                         CONF_SURPLUS_THRESHOLD,
                         default=float(opts.get(CONF_SURPLUS_THRESHOLD) or DEFAULT_SURPLUS_THRESHOLD),
