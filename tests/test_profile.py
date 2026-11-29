@@ -22,7 +22,7 @@ CATALOG = {
 
 
 def _add_home(hass: HomeAssistant) -> None:
-    """Geräte wie bei Christoph: Fronius GEN24 + Smart Meter + BYD, Daikin Altherma."""
+    """Beispielhaushalt: Fronius GEN24 + Smart Meter + BYD, Daikin Altherma."""
     fronius = MockConfigEntry(domain="fronius", title="SolarNet")
     daikin = MockConfigEntry(domain="daikin_onecta", title="Daikin")
     fronius.add_to_hass(hass)
@@ -36,7 +36,7 @@ def _add_home(hass: HomeAssistant) -> None:
         )
 
     dev(fronius, "logger", "Fronius", None, "SolarNet")
-    dev(fronius, "inv", "Fronius", "GEN24/Tauro/Verto", "PV-Fabianek")
+    dev(fronius, "inv", "Fronius", "GEN24/Tauro/Verto", "PV-Dach")
     dev(fronius, "meter", "Fronius", "Smart Meter TS 65A-3", "Smart Meter TS 65A-3")
     battery = dev(fronius, "bat", "BYD", "BYD Battery-Box Premium HV", "BYD Battery-Box Premium HV")
     dev(daikin, "gw", "Daikin", "BRP069A78", "Altherma Gateway")
@@ -86,6 +86,14 @@ async def _setup(hass: HomeAssistant, aioclient_mock) -> MockConfigEntry:
     return entry
 
 
+async def submit_summary(hass: HomeAssistant, result) -> dict:
+    """Letzter Schritt „Das wird übertragen“: anzeigen und bestätigen."""
+    assert result["step_id"] == "summary"
+    result = await hass.config_entries.options.async_configure(result["flow_id"], {})
+    assert result["type"] is FlowResultType.CREATE_ENTRY
+    return result
+
+
 def _calls(aioclient_mock, method: str) -> list:
     return [c for c in aioclient_mock.mock_calls if c[0] == method and str(c[1]).endswith("/home-profile")]
 
@@ -109,7 +117,7 @@ async def test_options_flow_reports_and_withdraws(hass: HomeAssistant, aioclient
     assert result["step_id"] == "devices"
     assert result["description_placeholders"]["count"] == "4"
     result = await hass.config_entries.options.async_configure(
-        result["flow_id"], {"pv_kwp": 9.8, "heat_pump_kw": 3.5, "has_ev": True, "notes": "Pool-Pumpe"}
+        result["flow_id"], {"pv_kwp": 9.8, "heat_pump_kw": 3.5, "has_ev": True}
     )
     assert result["step_id"] == "supply"
     result = await hass.config_entries.options.async_configure(
@@ -124,7 +132,15 @@ async def test_options_flow_reports_and_withdraws(hass: HomeAssistant, aioclient
         result["flow_id"],
         {"feed_in_buyer": "OeMAG", "feed_in_product": "Marktpreis", "feed_in_tariff_type": "indexed"},
     )
-    assert result["type"] is FlowResultType.CREATE_ENTRY
+    assert result["step_id"] == "notes"
+    result = await hass.config_entries.options.async_configure(result["flow_id"], {"notes": "Pool-Pumpe"})
+    summary = result["description_placeholders"]["summary"]
+    assert "**for the community administration**" in summary
+    assert "Inverter: Fronius GEN24/Tauro/Verto (9.8 kWp)" in summary
+    assert "Electricity supply: Wien Energie, Optima Garant, fixed price" in summary
+    assert "Household profile: off" not in summary
+    assert "Meine Angaben**\n- Off: nothing is entered." in summary
+    await submit_summary(hass, result)
     await hass.async_block_till_done(wait_background_tasks=True)
 
     puts = _calls(aioclient_mock, "PUT")
@@ -151,7 +167,8 @@ async def test_options_flow_reports_and_withdraws(hass: HomeAssistant, aioclient
     result = await hass.config_entries.options.async_configure(
         result["flow_id"], {"import_energy": True, "report_profile": False}
     )
-    assert result["type"] is FlowResultType.CREATE_ENTRY
+    assert "The household profile is deleted" in result["description_placeholders"]["summary"]
+    await submit_summary(hass, result)
     await hass.async_block_till_done(wait_background_tasks=True)
     assert len(_calls(aioclient_mock, "DELETE")) == 1
     assert entry.options["profile_consent_at"] is None
@@ -180,7 +197,9 @@ async def test_product_asked_as_free_text_for_supplier_without_catalog_products(
         )
         assert result["step_id"] == "feed_in"
         result = await hass.config_entries.options.async_configure(result["flow_id"], {})
-        assert result["type"] is FlowResultType.CREATE_ENTRY
+        assert result["step_id"] == "notes"
+        result = await hass.config_entries.options.async_configure(result["flow_id"], {})
+        await submit_summary(hass, result)
         await hass.async_block_till_done(wait_background_tasks=True)
 
         body = _calls(aioclient_mock, "PUT")[-1][2]

@@ -4,6 +4,12 @@ Das Plugin erkennt die Energiegeräte aus der Geräteliste von Home Assistant,
 ergänzt sie um die Angaben aus dem Freigabe-Dialog (Leistungen, Lieferverträge)
 und schickt das Ergebnis an die GrünLicht-API. Laufende Messwerte und
 Seriennummern werden nie übertragen.
+
+Ist ein Gerät über zwei Integrationen eingebunden (zum Beispiel Fronius und
+Fronius Modbus), führt die Erkennung die Einträge zusammen: bei gleicher
+Seriennummer immer, ohne Seriennummer bei gleichem Typ, Hersteller und Modell
+aus verschiedenen Integrationen. Die Seriennummer dient nur diesem Abgleich.
+Was die Erkennung nicht findet, ordnet das Mitglied im Dialog von Hand zu.
 """
 
 from __future__ import annotations
@@ -19,12 +25,13 @@ from homeassistant.helpers import device_registry as dr, entity_registry as er
 from homeassistant.helpers.storage import Store
 from homeassistant.util import dt as dt_util
 
-from .api import GruenLichtClient, GruenLichtError
+from .api import GruenLichtAuthError, GruenLichtClient, GruenLichtError, GruenLichtRejected
 from .const import DOMAIN, VERSION
+from .results import ACCEPTED, FAILED, KIND_PROFILE, REJECTED, WITHDRAWN, ReportResult, notify, signature
 
 _LOGGER = logging.getLogger(__name__)
 
-# Zweck und Empfänger — stehen auch im Freigabe-Dialog und gehen mit der Meldung mit.
+# Zweck und Empfänger — stehen auch im Freigabe-Dialog; der Zweck geht mit der Meldung mit.
 PURPOSE = "individuellere Angebote der EEG"
 RECIPIENTS = "Vorstand der EEG und Berechtigte"
 
@@ -35,12 +42,21 @@ HEAT_PUMP = "heat_pump"
 WALLBOX = "wallbox"
 EV = "electric_vehicle"
 METER = "meter"
-DEVICE_TYPES = (INVERTER, BATTERY, HEAT_PUMP, WALLBOX, EV, METER)
+AIR_CONDITIONER = "air_conditioner"
+DEVICE_TYPES = (INVERTER, BATTERY, HEAT_PUMP, WALLBOX, EV, METER, AIR_CONDITIONER)
+
+# Typen, die das Plugin erkennt und anzeigt, aber noch nicht an die EEG sendet,
+# solange die GrünLicht-API sie nicht ausdrücklich annimmt.
+TYPES_NOT_SENT = frozenset({AIR_CONDITIONER})
+
+# Je Integration ein Gerät dieses Typs; die anderen Typen zählen je Gerät
+# (mehrere Wechselrichter, Batterien, Zähler, Klimaanlagen).
+_PER_DEVICE = (INVERTER, BATTERY, METER, AIR_CONDITIONER)
 
 # Integrationen, deren Geräte eindeutig einem Typ zugehören.
 DOMAIN_TYPES: dict[str, str] = {
     # Wärmepumpen
-    "daikin_onecta": HEAT_PUMP, "luxtronik": HEAT_PUMP, "luxtronik2": HEAT_PUMP,
+    "luxtronik": HEAT_PUMP, "luxtronik2": HEAT_PUMP,
     "nibe_heatpump": HEAT_PUMP, "myuplink": HEAT_PUMP, "vicare": HEAT_PUMP,
     "mypyllant": HEAT_PUMP, "stiebel_eltron": HEAT_PUMP, "idm_heatpump": HEAT_PUMP,
     "ochsner": HEAT_PUMP, "lambda_heat_pumps": HEAT_PUMP,
@@ -59,19 +75,36 @@ INVERTER_DOMAINS = {
     "fronius", "sma", "solaredge", "huawei_solar", "enphase_envoy", "kostal_plenticore",
     "growatt_server", "solax", "goodwe", "sungrow", "solarman", "victron", "sonnen",
     "senec", "e3dc", "fronius_modbus", "solarlog", "apsystems", "hoymiles",
+    # Hoymiles-Mikrowechselrichter über ihre DTU
+    "opendtu", "ahoy_dtu", "ahoydtu", "hoymiles_wifi",
 }
+
+# Daikin Onecta bindet Wärmepumpen (Altherma) und Klimaanlagen (Split-Geräte) ein.
+DAIKIN_ONECTA = "daikin_onecta"
+# ebusd liest Heizungen über den eBUS (Vaillant, Saunier Duval …); nur Wärmepumpen zählen.
+EBUSD = "ebusd"
 
 _RE_METER = re.compile(r"smart ?meter|zähler|meter ts|energy ?meter", re.I)
 _RE_BATTERY = re.compile(r"batter|speicher|storage|powerwall|byd|battery-box", re.I)
-_RE_GATEWAY = re.compile(r"gateway|datalogger|solarnet|brp\d|bridge|hub", re.I)
+_RE_GATEWAY = re.compile(r"gateway|datalogger|solarnet|brp\d|bridge|hub|dtu", re.I)
 _RE_HEAT_PUMP = re.compile(r"wärmepumpe|heat ?pump|altherma|vitocal|arotherm|luxtronik", re.I)
 _RE_WALLBOX = re.compile(r"wallbox|charger|ladestation|evse", re.I)
 _RE_CAPACITY = re.compile(r"capacit|kapazit", re.I)
+_RE_MICRO_INVERTER = re.compile(r"hoymiles|\bhm[st]?-\d", re.I)
+_RE_DAIKIN_HEAT_PUMP = re.compile(r"altherma|hydro|indoor ?unit|outdoor ?unit|brp069a", re.I)
+_RE_DAIKIN_AIR_CONDITIONER = re.compile(
+    r"split|klima|air ?condition|\bdx\d|perfera|emura|stylish|sensira|comfora|ururu|\bftx|\batx|\bctx|brp069[bc]",
+    re.I,
+)
+_RE_EBUS_MAKERS = re.compile(r"vaillant|saunier|bulex|\bawb\b", re.I)
+_RE_EBUS_HEAT_PUMP = re.compile(
+    r"\bhmu|arotherm|flexotherm|flexocompact|recocompact|versotherm|geotherm|wärmepumpe|heat ?pump", re.I
+)
 
 
 @dataclass
 class DetectedDevice:
-    """Ein erkanntes Energiegerät."""
+    """Ein erkanntes oder von Hand zugeordnetes Energiegerät."""
 
     key: str                      # stabile ID innerhalb von Home Assistant (device_id)
     type: str
@@ -80,11 +113,20 @@ class DetectedDevice:
     name: str | None
     integration: str
     attributes: dict[str, Any] = field(default_factory=dict)
+    # Nur lokal, nie in der Meldung:
+    serial: str | None = None
+    aliases: list[str] = field(default_factory=list)       # device_ids zusammengeführter Einträge
+    integrations: list[str] = field(default_factory=list)  # alle Integrationen dieses Geräts
+    manual: bool = False                                     # von Hand zugeordnet
 
     @property
     def label(self) -> str:
         parts = [p for p in (self.manufacturer, self.model or self.name) if p]
         return " ".join(parts) or self.integration
+
+    @property
+    def keys(self) -> set[str]:
+        return {self.key, *self.aliases}
 
     def as_payload(self) -> dict[str, Any]:
         return {
@@ -96,10 +138,22 @@ class DetectedDevice:
         }
 
 
+def _text(device: dr.DeviceEntry) -> str:
+    return " ".join(filter(None, [device.manufacturer, device.model, device.name]))
+
+
 def _classify(domain: str, device: dr.DeviceEntry) -> str | None:
-    text = " ".join(filter(None, [device.manufacturer, device.model, device.name]))
+    text = _text(device)
+    if domain == DAIKIN_ONECTA:
+        if _RE_DAIKIN_HEAT_PUMP.search(text):
+            return HEAT_PUMP
+        if _RE_DAIKIN_AIR_CONDITIONER.search(text):
+            return AIR_CONDITIONER
+        return None
     if domain in DOMAIN_TYPES:
         return DOMAIN_TYPES[domain]
+    if domain == EBUSD or re.search(r"ebusd", text, re.I) or _RE_EBUS_MAKERS.search(device.manufacturer or ""):
+        return HEAT_PUMP if _RE_EBUS_HEAT_PUMP.search(text) else None
     if domain in INVERTER_DOMAINS:
         if _RE_METER.search(text):
             return METER
@@ -107,6 +161,8 @@ def _classify(domain: str, device: dr.DeviceEntry) -> str | None:
             return BATTERY
         if _RE_GATEWAY.search(text) or not device.model:
             return None
+        return INVERTER
+    if _RE_MICRO_INVERTER.search(text) and not _RE_GATEWAY.search(text):
         return INVERTER
     if _RE_HEAT_PUMP.search(text):
         return HEAT_PUMP
@@ -151,14 +207,83 @@ def _battery_capacity_kwh(hass: HomeAssistant, entities: list[er.RegistryEntry])
     return None
 
 
-def detect_devices(hass: HomeAssistant) -> list[DetectedDevice]:
-    """Energiegeräte aus der Geräteliste erkennen, je Integration und Typ eines."""
+def _norm(value: str | None) -> str:
+    return re.sub(r"\s+", " ", (value or "").strip()).casefold()
+
+
+def _serial(device: dr.DeviceEntry) -> str | None:
+    value = _norm(getattr(device, "serial_number", None))
+    return value.replace(" ", "") or None
+
+
+def _device_domain(hass: HomeAssistant, device: dr.DeviceEntry) -> str | None:
+    for entry_id in device.config_entries:
+        entry = hass.config_entries.async_get_entry(entry_id)
+        if entry is not None and entry.domain != DOMAIN:
+            return entry.domain
+    return None
+
+
+def _make(device: dr.DeviceEntry, dtype: str, domain: str, manual: bool = False) -> DetectedDevice:
+    return DetectedDevice(
+        key=device.id,
+        type=dtype,
+        manufacturer=device.manufacturer,
+        model=device.model,
+        name=device.name_by_user or device.name,
+        integration=domain,
+        serial=_serial(device),
+        integrations=[domain],
+        manual=manual,
+    )
+
+
+def _duplicates(a: DetectedDevice, b: DetectedDevice) -> bool:
+    """Zwei Einträge desselben Geräts? Gleicher Typ vorausgesetzt."""
+    if a.type != b.type:
+        return False
+    if a.serial and b.serial:
+        return a.serial == b.serial
+    return (
+        set(a.integrations).isdisjoint(b.integrations)
+        and bool(_norm(a.manufacturer)) and _norm(a.manufacturer) == _norm(b.manufacturer)
+        and bool(_norm(a.model)) and _norm(a.model) == _norm(b.model)
+    )
+
+
+def _merge(devices: list[DetectedDevice]) -> list[DetectedDevice]:
+    """Doppelte Einträge zusammenführen; ein von Hand zugeordneter bleibt vorne."""
+    devices = sorted(devices, key=lambda d: not d.manual)
+    merged: list[DetectedDevice] = []
+    for dev in devices:
+        target = next((m for m in merged if _duplicates(m, dev)), None)
+        if target is None:
+            merged.append(dev)
+            continue
+        target.aliases.extend(k for k in dev.keys if k not in target.keys)
+        target.integrations.extend(i for i in dev.integrations if i not in target.integrations)
+        target.serial = target.serial or dev.serial
+        for key, value in dev.attributes.items():
+            target.attributes.setdefault(key, value)  # Kennwerte zählen nur einmal
+    return merged
+
+
+def detect_devices(
+    hass: HomeAssistant, manual: dict[str, list[str]] | None = None
+) -> list[DetectedDevice]:
+    """Energiegeräte aus der Geräteliste erkennen, ergänzt um die Zuordnung von Hand."""
     dev_reg = dr.async_get(hass)
     ent_reg = er.async_get(hass)
-    best: dict[tuple[str, str], tuple[int, dr.DeviceEntry, str]] = {}
 
+    manual_types: dict[str, str] = {}
+    for dtype, ids in (manual or {}).items():
+        if dtype in DEVICE_TYPES:
+            for device_id in ids or []:
+                manual_types.setdefault(device_id, dtype)
+
+    best: dict[tuple[str, str], tuple[int, dr.DeviceEntry, str]] = {}
     for device in dev_reg.devices.values():
-        if device.disabled_by:
+        if device.disabled_by or device.id in manual_types:
             continue
         for entry_id in device.config_entries:
             entry = hass.config_entries.async_get_entry(entry_id)
@@ -167,32 +292,28 @@ def detect_devices(hass: HomeAssistant) -> list[DetectedDevice]:
             dtype = _classify(entry.domain, device)
             if dtype is None:
                 continue
-            # Batterie und Zähler können je Integration mehrfach vorkommen,
-            # Wechselrichter-Geräte ebenso (mehrere WR) — Schlüssel ist dann das Gerät.
-            group = device.id if dtype in (INVERTER, BATTERY, METER) else entry_id
+            group = device.id if dtype in _PER_DEVICE else entry_id
             key = (dtype, group)
             score = _score(device)
             if key not in best or score > best[key][0]:
                 best[key] = (score, device, entry.domain)
 
-    result: list[DetectedDevice] = []
-    for (dtype, _), (_, device, domain) in sorted(best.items(), key=lambda i: (DEVICE_TYPES.index(i[0][0]), i[1][1].name or "")):
-        attributes: dict[str, Any] = {}
-        if dtype == BATTERY:
-            capacity = _battery_capacity_kwh(hass, er.async_entries_for_device(ent_reg, device.id))
-            if capacity:
-                attributes["capacityKwh"] = capacity
-        result.append(
-            DetectedDevice(
-                key=device.id,
-                type=dtype,
-                manufacturer=device.manufacturer,
-                model=device.model,
-                name=device.name_by_user or device.name,
-                integration=domain,
-                attributes=attributes,
-            )
-        )
+    found = [_make(device, dtype, domain) for (dtype, _), (_, device, domain) in best.items()]
+    for device_id, dtype in manual_types.items():
+        device = dev_reg.async_get(device_id)
+        if device is None or device.disabled_by:
+            continue
+        found.append(_make(device, dtype, _device_domain(hass, device) or "manual", manual=True))
+
+    result = _merge(found)
+    for dev in result:
+        if dev.type == BATTERY and "capacityKwh" not in dev.attributes:
+            for device_id in [dev.key, *dev.aliases]:
+                capacity = _battery_capacity_kwh(hass, er.async_entries_for_device(ent_reg, device_id))
+                if capacity:
+                    dev.attributes["capacityKwh"] = capacity
+                    break
+    result.sort(key=lambda d: (DEVICE_TYPES.index(d.type), d.name or ""))
     return result
 
 
@@ -200,6 +321,7 @@ def detect_devices(hass: HomeAssistant) -> list[DetectedDevice]:
 
 OPT_REPORT = "report_profile"
 OPT_DEVICES = "devices"
+OPT_MANUAL = "manual_devices"
 OPT_PV_KWP = "pv_kwp"
 OPT_BATTERY_KWH = "battery_kwh"
 OPT_HEAT_PUMP_KW = "heat_pump_kw"
@@ -219,10 +341,18 @@ OPT_MEINE_ANGABEN = "meine_angaben"
 TARIFF_TYPES = ["fixed", "indexed", "dynamic", "other", "unknown"]
 
 
+def selected_devices(hass: HomeAssistant, options: dict[str, Any]) -> list[DetectedDevice]:
+    """Die gewählten Geräte; von Hand zugeordnete zählen immer als gewählt."""
+    selected = set(options.get(OPT_DEVICES) or [])
+    return [
+        d for d in detect_devices(hass, options.get(OPT_MANUAL))
+        if d.manual or d.keys & selected
+    ]
+
+
 def build_payload(hass: HomeAssistant, options: dict[str, Any]) -> dict[str, Any]:
     """Die Meldung an die EEG aus erkannten Geräten und Dialog-Angaben bauen."""
-    selected = set(options.get(OPT_DEVICES) or [])
-    devices = [d for d in detect_devices(hass) if d.key in selected]
+    devices = [d for d in selected_devices(hass, options) if d.type not in TYPES_NOT_SENT]
 
     def add_attr(dtype: str, key: str, value: Any) -> None:
         if value in (None, "", 0):
@@ -273,20 +403,47 @@ class ProfileReporter:
         self.entry = entry
         self._store: Store[dict[str, Any]] = Store(hass, 1, f"{DOMAIN}.{entry.entry_id}.profile")
         self.reported_at: str | None = None
+        self.result: ReportResult | None = None
 
-    async def async_sync(self) -> None:
+    async def async_load(self) -> dict[str, Any]:
         data = await self._store.async_load() or {}
         self.reported_at = data.get("reported_at")
+        self.result = ReportResult.from_dict(data.get("result"))
+        return data
+
+    async def _async_record(self, data: dict[str, Any], result: ReportResult, content: Any = None) -> None:
+        """Ergebnis speichern; Meldung in Home Assistant nur bei neuem Ergebnis oder Inhalt."""
+        self.result = result
+        sig = signature(result, content)
+        if result.status != FAILED and sig != data.get("signature"):
+            notify(self.hass, self.entry, KIND_PROFILE, result)
+            data["signature"] = sig
+        data["result"] = result.as_dict()
+        data["reported_at"] = self.reported_at
+        await self._store.async_save(data)
+
+    async def async_sync(self) -> None:
+        data = await self.async_load()
         if self.entry.options.get(OPT_REPORT):
             payload = build_payload(self.hass, dict(self.entry.options))
-            await self.client.put_home_profile(payload)
+            try:
+                await self.client.put_home_profile(payload)
+            except GruenLichtAuthError:
+                raise
+            except GruenLichtRejected as err:
+                _LOGGER.warning("Haushaltsprofil von der EEG abgelehnt: %s", err.reason)
+                await self._async_record(data, ReportResult(REJECTED, reason=err.reason), payload)
+                return
+            except GruenLichtError as err:
+                await self._async_record(data, ReportResult(FAILED, reason=str(err)), payload)
+                raise
             self.reported_at = dt_util.utcnow().isoformat()
-            await self._store.async_save({"reported_at": self.reported_at})
+            await self._async_record(data, ReportResult(ACCEPTED), payload)
             _LOGGER.info("Haushaltsprofil an die EEG gemeldet (%d Geräte)", len(payload["devices"]))
         elif data.get("reported_at"):
             await self.client.delete_home_profile()
             self.reported_at = None
-            await self._store.async_save({})
+            await self._async_record(data, ReportResult(WITHDRAWN))
             _LOGGER.info("Freigabe entzogen: Haushaltsprofil bei der EEG gelöscht")
 
     async def async_remove(self) -> None:

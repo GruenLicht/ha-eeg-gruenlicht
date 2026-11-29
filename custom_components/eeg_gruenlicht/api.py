@@ -41,6 +41,22 @@ class GruenLichtAuthError(GruenLichtError):
     """Sitzung ungültig, widerrufen oder abgelaufen (401/403)."""
 
 
+class GruenLichtRejected(GruenLichtError):
+    """Die API hat eine Meldung inhaltlich abgelehnt (4xx); `reason` sagt warum."""
+
+    def __init__(self, reason: str) -> None:
+        super().__init__(reason)
+        self.reason = reason
+
+
+def _reason(data: Any, status: int) -> str:
+    if isinstance(data, dict):
+        for key in ("reason", "error", "message"):
+            if isinstance(data.get(key), str) and data[key]:
+                return data[key]
+    return f"HTTP {status}"
+
+
 class GruenLichtPairingDenied(GruenLichtError):
     """Kurzcode unbekannt, abgelaufen oder schon verwendet."""
 
@@ -228,9 +244,11 @@ class GruenLichtClient:
 
     async def put_home_profile(self, profile: dict[str, Any]) -> None:
         """PUT /home-profile — Haushaltsprofil (Stufe 3) ersetzen."""
-        status, _ = await self._request("PUT", "/home-profile", profile)
+        status, data = await self._request("PUT", "/home-profile", profile)
         if status in (401, 403):
             raise GruenLichtAuthError
+        if status in (400, 409, 422):
+            raise GruenLichtRejected(_reason(data, status))
         if status not in (200, 201, 204):
             raise GruenLichtConnectionError(f"HTTP {status}")
 
@@ -258,7 +276,7 @@ class GruenLichtClient:
         if status in (401, 403):
             raise GruenLichtAuthError
         if status == 422:
-            raise GruenLichtError(f"Meine Angaben abgewiesen: {(data or {}).get('field')}")
+            raise GruenLichtRejected(f"field:{(data or {}).get('field')}")
         if status != 200:
             raise GruenLichtConnectionError(f"HTTP {status}")
         return data if isinstance(data, dict) else None

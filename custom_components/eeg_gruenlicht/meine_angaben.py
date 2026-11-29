@@ -9,7 +9,7 @@ erscheinen als Vorschlag zum Übernehmen.
 Gemeldet wird nur, was Home Assistant weiß oder im Dialog steht — nie ein
 „nein". Fehlt ein Gerät später, meldet die API den Wert als zurückgezogen.
 Schaltet das Mitglied die Freigabe ab, bleiben die Werte in „Meine Angaben"
-stehen und werden nicht mehr geändert; offene Vorschläge verschwinden.
+stehen und werden nicht mehr geändert.
 """
 
 from __future__ import annotations
@@ -22,7 +22,7 @@ from homeassistant.core import HomeAssistant
 from homeassistant.helpers.storage import Store
 from homeassistant.util import dt as dt_util
 
-from .api import GruenLichtClient, GruenLichtError
+from .api import GruenLichtAuthError, GruenLichtClient, GruenLichtError, GruenLichtRejected
 from .const import DOMAIN
 from .profile import (
     BATTERY,
@@ -30,14 +30,26 @@ from .profile import (
     HEAT_PUMP,
     INVERTER,
     OPT_BATTERY_KWH,
-    OPT_DEVICES,
     OPT_HAS_EV,
     OPT_HEAT_PUMP_KW,
     OPT_MEINE_ANGABEN,
     OPT_PV_KWP,
     OPT_WALLBOX_KW,
     WALLBOX,
-    detect_devices,
+    selected_devices,
+)
+from .results import (
+    ACCEPTED,
+    FAILED,
+    KIND_MEINE_ANGABEN,
+    PARTIALLY_ACCEPTED,
+    REASON_PROXY,
+    REASON_UNREACHABLE,
+    REJECTED,
+    WITHDRAWN,
+    ReportResult,
+    notify,
+    signature,
 )
 
 _LOGGER = logging.getLogger(__name__)
@@ -62,8 +74,7 @@ def _number(key: str, value: Any) -> float | None:
 
 def build_fields(hass: HomeAssistant, options: dict[str, Any]) -> dict[str, Any]:
     """Felder für „Meine Angaben" aus gewählten Geräten und Dialog-Angaben."""
-    selected = set(options.get(OPT_DEVICES) or [])
-    devices = [d for d in detect_devices(hass) if d.key in selected]
+    devices = selected_devices(hass, options)
     types = {d.type for d in devices}
 
     pv_kwp = _number("pv_kwp", options.get(OPT_PV_KWP))
@@ -95,6 +106,22 @@ def build_fields(hass: HomeAssistant, options: dict[str, Any]) -> dict[str, Any]
     return fields
 
 
+def _result(response: dict[str, Any] | None) -> ReportResult:
+    """Antwort der API auf eine Meldung für „Meine Angaben“ einordnen."""
+    response = response or {}
+    if response.get("blocked"):
+        return ReportResult(REJECTED, reason=REASON_PROXY)
+    if response.get("unreachable"):
+        return ReportResult(FAILED, reason=REASON_UNREACHABLE)
+    rejected = [
+        str(r.get("field") if isinstance(r, dict) else r)
+        for r in response.get("rejected") or []
+    ]
+    if rejected:
+        return ReportResult(PARTIALLY_ACCEPTED, rejected=rejected)
+    return ReportResult(ACCEPTED)
+
+
 class MeineAngabenReporter:
     """Meldet die Geräte bzw. beendet die Freigabe bei der EEG."""
 
@@ -104,25 +131,53 @@ class MeineAngabenReporter:
         self.entry = entry
         self._store: Store[dict[str, Any]] = Store(hass, 1, f"{DOMAIN}.{entry.entry_id}.meine_angaben")
         self.reported_at: str | None = None
+        self.result: ReportResult | None = None
 
-    async def async_sync(self) -> None:
+    async def async_load(self) -> dict[str, Any]:
         data = await self._store.async_load() or {}
         self.reported_at = data.get("reported_at")
+        self.result = ReportResult.from_dict(data.get("result"))
+        return data
+
+    async def _async_record(self, data: dict[str, Any], result: ReportResult, content: Any = None) -> None:
+        """Ergebnis speichern; Meldung in Home Assistant nur bei neuem Ergebnis oder Inhalt."""
+        self.result = result
+        sig = signature(result, content)
+        if result.status != FAILED and sig != data.get("signature"):
+            notify(self.hass, self.entry, KIND_MEINE_ANGABEN, result)
+            data["signature"] = sig
+        data["result"] = result.as_dict()
+        data["reported_at"] = self.reported_at
+        await self._store.async_save(data)
+
+    async def async_sync(self) -> None:
+        data = await self.async_load()
         if self.entry.options.get(OPT_MEINE_ANGABEN):
             fields = build_fields(self.hass, dict(self.entry.options))
-            result = await self.client.put_meine_angaben(fields)
+            try:
+                response = await self.client.put_meine_angaben(fields)
+            except GruenLichtAuthError:
+                raise
+            except GruenLichtRejected as err:
+                _LOGGER.warning("Meine Angaben: von der EEG abgelehnt (%s)", err.reason)
+                await self._async_record(data, ReportResult(REJECTED, reason=err.reason), fields)
+                return
+            except GruenLichtError as err:
+                await self._async_record(data, ReportResult(FAILED, reason=str(err)), fields)
+                raise
             self.reported_at = dt_util.utcnow().isoformat()
-            await self._store.async_save({"reported_at": self.reported_at})
+            result = _result(response)
+            await self._async_record(data, result, fields)
             _LOGGER.info(
                 "Meine Angaben: %d Felder bekannt, %s neu gemeldet",
-                len(fields), (result or {}).get("reported", "?"),
+                len(fields), (response or {}).get("reported", "?"),
             )
-            if (result or {}).get("blocked"):
+            if result.reason == REASON_PROXY:
                 _LOGGER.warning("Meine Angaben: Für dieses Mitgliedskonto nimmt die EEG keine Meldungen an")
         elif data.get("reported_at"):
             await self.client.delete_meine_angaben()
             self.reported_at = None
-            await self._store.async_save({})
+            await self._async_record(data, ReportResult(WITHDRAWN))
             _LOGGER.info("Freigabe „Meine Angaben“ beendet")
 
     async def async_remove(self) -> None:

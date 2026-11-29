@@ -65,6 +65,28 @@
       },
       "meine_angaben_reported": {
         "name": "Meine Angaben reported"
+      },
+      "profile_result": {
+        "name": "Household profile result",
+        "state": {
+          "not_enabled": "Not enabled",
+          "accepted": "Accepted",
+          "partially_accepted": "Partially accepted",
+          "rejected": "Rejected",
+          "failed": "Failed",
+          "withdrawn": "Ended"
+        }
+      },
+      "meine_angaben_result": {
+        "name": "Meine Angaben result",
+        "state": {
+          "not_enabled": "Not enabled",
+          "accepted": "Accepted",
+          "partially_accepted": "Partially accepted",
+          "rejected": "Rejected",
+          "failed": "Failed",
+          "withdrawn": "Ended"
+        }
       }
     }
   },
@@ -72,24 +94,43 @@
     "step": {
       "init": {
         "title": "Permissions",
-        "description": "Choose which data flows between the energy community and Home Assistant. Every permission is voluntary and can be withdrawn at any time.\n\n**Household profile (stage 3):** Purpose: {purpose}. Who may see it: {recipients}. Sent are, per device, type, manufacturer, model, the Home Assistant integration it belongs to and key figures, plus your supply contract details and what you enter under “Other devices or notes”, the time of your consent, the integration version and the purpose – no meter readings, no device names, no serial numbers. If you switch this off, the community deletes the data.\n\n**Devices in “Meine Angaben”:** Records in your “Meine Angaben” profile (member portal and app) which devices you have – PV system, battery, heat pump, electric vehicle – with power or capacity, marked “from Home Assistant”. What you entered there yourself stays; if Home Assistant differs, you see a suggestion you can accept. If you switch this off, the values stay and are no longer changed; open suggestions disappear.\n\nThe community's administration sees which permissions are switched on and which version of the integration is running.",
+        "description": "Choose which data flows between the energy community and Home Assistant. All consents are voluntary and can be withdrawn at any time. Before anything is saved, the last step shows what will be transmitted.\n\n**Quarter-hour values** · receive only: Home Assistant fetches the values from the energy community and sends nothing for it.\n\n**Household profile** · for the community administration: Purpose: {purpose}. Who may see it: {recipients}. Transmitted per device: type, manufacturer, model, the Home Assistant integration it belongs to and key figures, plus your details on supply contracts and under “Other devices or notes”, the time of your consent, the integration version and the purpose – no measurements, no device names, no serial numbers. The household profile does not appear in “Meine Angaben”. If you turn the consent off, it is deleted.\n\n**Devices in “Meine Angaben”** · Meine Angaben: Enters into your “Meine Angaben” profile (member portal and app) which devices you have – PV system, battery, heat pump, electric vehicle – with power or capacity, marked “from Home Assistant”. This is a separate consent, independent of the household profile. Values you entered there yourself stay; if Home Assistant differs, you see a suggestion to accept. If you turn the consent off, the values stay and are no longer updated.\n\nThe community administration also sees which consents are enabled and which integration version is running.",
         "data": {
-          "import_energy": "Import the community's quarter-hour values into statistics (stage 2)",
-          "report_profile": "Report the household profile to the community (stage 3)",
-          "meine_angaben": "Enter devices in “Meine Angaben”"
+          "import_energy": "Import quarter-hour values · receive only",
+          "report_profile": "Report household profile · for the community administration",
+          "meine_angaben": "Enter devices in “Meine Angaben” · Meine Angaben"
+        },
+        "data_description": {
+          "import_energy": "Home Assistant fetches the values, nothing is sent.",
+          "report_profile": "Goes to the community administration, not to “Meine Angaben”.",
+          "meine_angaben": "Only with this consent do the devices appear in “Meine Angaben”."
         }
       },
       "devices": {
         "title": "Devices",
-        "description": "Home Assistant detected {count} energy devices. Choose which ones to report and add what Home Assistant does not know. Empty fields are not sent. “Other devices or notes” only go into the household profile.",
+        "description": "Home Assistant detected {count} energy devices; a device connected through several integrations is listed once. Choose which ones to report and add what Home Assistant does not know. Empty fields are not transmitted. If a device is missing or classified wrongly, assign it under “Assign devices manually”.",
         "data": {
           "devices": "Detected devices",
           "pv_kwp": "PV system power",
           "battery_kwh": "Battery capacity",
           "heat_pump_kw": "Heat pump electrical power",
           "wallbox_kw": "Wallbox charging power",
-          "has_ev": "I have an electric vehicle",
-          "notes": "Other devices or notes"
+          "has_ev": "I have an electric vehicle"
+        },
+        "sections": {
+          "manual": {
+            "name": "Assign devices manually",
+            "description": "For devices Home Assistant did not detect or classified wrongly. A device assigned here is reported with this type.",
+            "data": {
+              "inverter": "Inverter",
+              "battery": "Battery",
+              "heat_pump": "Heat pump",
+              "wallbox": "Wallbox",
+              "electric_vehicle": "Electric vehicle",
+              "meter": "Meter",
+              "air_conditioner": "Air conditioner (currently not transmitted)"
+            }
+          }
         }
       },
       "supply": {
@@ -123,6 +164,17 @@
         "data": {
           "feed_in_product": "Product / remuneration model"
         }
+      },
+      "notes": {
+        "title": "Notes",
+        "description": "What you enter here only goes into the household profile, not into “Meine Angaben”.",
+        "data": {
+          "notes": "Other devices or notes"
+        }
+      },
+      "summary": {
+        "title": "What will be transmitted",
+        "description": "{summary}"
       }
     }
   },

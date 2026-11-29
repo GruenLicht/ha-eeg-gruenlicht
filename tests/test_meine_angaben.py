@@ -1,7 +1,6 @@
 """Freigabe „Geräte in Meine Angaben" und Statusmeldung (ab 0.4.0)."""
 
 from homeassistant.core import HomeAssistant
-from homeassistant.data_entry_flow import FlowResultType
 from pytest_homeassistant_custom_component.common import MockConfigEntry
 
 from custom_components.eeg_gruenlicht.api import DeviceKey
@@ -9,7 +8,7 @@ from custom_components.eeg_gruenlicht.const import DOMAIN, VERSION
 from custom_components.eeg_gruenlicht.meine_angaben import build_fields
 from custom_components.eeg_gruenlicht.profile import detect_devices
 
-from .test_profile import CATALOG, MEMBER, _add_home
+from .test_profile import CATALOG, MEMBER, _add_home, submit_summary
 
 BASE = "https://api.eeg-gruenlicht.at/api"
 RESULT = {"reported": 6, "rejected": [], "blocked": False, "unreachable": False}
@@ -107,8 +106,12 @@ async def test_meine_angaben_without_household_profile(hass: HomeAssistant, aioc
     result = await hass.config_entries.options.async_configure(
         result["flow_id"], {"pv_kwp": 9.8, "heat_pump_kw": 3.5}
     )
-    # Ohne Haushaltsprofil keine Fragen zu Lieferverträgen.
-    assert result["type"] is FlowResultType.CREATE_ENTRY
+    # Ohne Haushaltsprofil keine Fragen zu Lieferverträgen, gleich die Zusammenfassung.
+    summary = result["description_placeholders"]["summary"]
+    assert "- PV system: yes, 9.8 kWp" in summary
+    assert "- Battery: yes, 12.8 kWh" in summary
+    assert "Household profile: off" in summary
+    await submit_summary(hass, result)
     await hass.async_block_till_done(wait_background_tasks=True)
 
     puts = _calls(aioclient_mock, "PUT", "/home-assistant/meine-angaben")
@@ -133,7 +136,8 @@ async def test_meine_angaben_without_household_profile(hass: HomeAssistant, aioc
     result = await hass.config_entries.options.async_configure(
         result["flow_id"], {"import_energy": True, "report_profile": False, "meine_angaben": False}
     )
-    assert result["type"] is FlowResultType.CREATE_ENTRY
+    assert "The consent ends" in result["description_placeholders"]["summary"]
+    await submit_summary(hass, result)
     await hass.async_block_till_done(wait_background_tasks=True)
     assert len(_calls(aioclient_mock, "DELETE", "/home-assistant/meine-angaben")) == 1
     assert len(_calls(aioclient_mock, "PUT", "/home-assistant/meine-angaben")) == 1
@@ -148,9 +152,57 @@ async def test_remove_ends_meine_angaben_before_logout(hass: HomeAssistant, aioc
         result["flow_id"], {"import_energy": True, "report_profile": False, "meine_angaben": True}
     )
     result = await hass.config_entries.options.async_configure(result["flow_id"], {})
+    await submit_summary(hass, result)
     await hass.async_block_till_done(wait_background_tasks=True)
 
     await hass.config_entries.async_remove(entry.entry_id)
     await hass.async_block_till_done()
     order = [str(c[1]).rsplit("/api", 1)[1] for c in aioclient_mock.mock_calls if c[0] == "DELETE"]
     assert order == ["/home-assistant/meine-angaben", "/session"]
+
+
+def _suggested_values(result) -> dict:
+    return {
+        str(key): key.description["suggested_value"]
+        for key in result["data_schema"].schema
+        if isinstance(getattr(key, "description", None), dict) and "suggested_value" in key.description
+    }
+
+
+async def _open_devices_step(hass: HomeAssistant, entry: MockConfigEntry):
+    result = await hass.config_entries.options.async_init(entry.entry_id)
+    result = await hass.config_entries.options.async_configure(
+        result["flow_id"], {"import_energy": True, "report_profile": False, "meine_angaben": True}
+    )
+    assert result["step_id"] == "devices"
+    return result
+
+
+async def test_empty_wallbox_field_is_not_shown_as_zero(hass: HomeAssistant, aioclient_mock) -> None:
+    _add_home(hass)
+    entry = await _setup(hass, aioclient_mock)
+
+    # Ein geleertes Zahlenfeld kann aus dem Dialog als 0 ankommen.
+    result = await _open_devices_step(hass, entry)
+    result = await hass.config_entries.options.async_configure(
+        result["flow_id"], {"pv_kwp": 9.8, "wallbox_kw": 0, "has_ev": True}
+    )
+    assert "Electric vehicle without charging power" in result["description_placeholders"]["summary"]
+    await submit_summary(hass, result)
+    await hass.async_block_till_done(wait_background_tasks=True)
+    assert entry.options["wallbox_kw"] is None
+    assert entry.options["pv_kwp"] == 9.8
+    fields = _calls(aioclient_mock, "PUT", "/home-assistant/meine-angaben")[-1][2]["fields"]
+    assert "wallbox_kw" not in fields and fields["electric_vehicle"] is True
+
+    # Beim nächsten Öffnen bleibt das Feld leer, die PV-Leistung steht wieder da.
+    result = await _open_devices_step(hass, entry)
+    suggested = _suggested_values(result)
+    assert "wallbox_kw" not in suggested
+    assert suggested["pv_kwp"] == 9.8
+
+    # Auch eine mit 0.4.0 gespeicherte 0 erscheint nicht mehr als „0“.
+    hass.config_entries.async_update_entry(entry, options={**entry.options, "wallbox_kw": 0})
+    await hass.async_block_till_done(wait_background_tasks=True)
+    result = await _open_devices_step(hass, entry)
+    assert "wallbox_kw" not in _suggested_values(result)

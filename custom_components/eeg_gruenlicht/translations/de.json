@@ -65,6 +65,28 @@
       },
       "meine_angaben_reported": {
         "name": "Meine Angaben gemeldet"
+      },
+      "profile_result": {
+        "name": "Haushaltsprofil: Ergebnis",
+        "state": {
+          "not_enabled": "Nicht freigegeben",
+          "accepted": "Angenommen",
+          "partially_accepted": "Teilweise angenommen",
+          "rejected": "Abgelehnt",
+          "failed": "Fehlgeschlagen",
+          "withdrawn": "Beendet"
+        }
+      },
+      "meine_angaben_result": {
+        "name": "Meine Angaben: Ergebnis",
+        "state": {
+          "not_enabled": "Nicht freigegeben",
+          "accepted": "Angenommen",
+          "partially_accepted": "Teilweise angenommen",
+          "rejected": "Abgelehnt",
+          "failed": "Fehlgeschlagen",
+          "withdrawn": "Beendet"
+        }
       }
     }
   },
@@ -72,24 +94,43 @@
     "step": {
       "init": {
         "title": "Freigaben",
-        "description": "Lege fest, welche Daten zwischen der EEG und Home Assistant fließen. Alle Freigaben sind freiwillig und jederzeit widerrufbar.\n\n**Haushaltsprofil (Stufe 3):** Zweck: {purpose}. Sehen dürfen es: {recipients}. Übertragen werden je Gerät Typ, Hersteller, Modell, die zuständige Home-Assistant-Integration und Kennwerte, dazu deine Angaben zu den Lieferverträgen und unter „Weitere Geräte oder Anmerkungen“, der Zeitpunkt deiner Freigabe, die Version der Integration und der Zweck – keine Messwerte, keine Gerätenamen, keine Seriennummern. Schaltest du die Freigabe ab, löscht die EEG die Daten.\n\n**Geräte in „Meine Angaben“:** Trägt in dein Profil „Meine Angaben“ (Mitgliederportal und App) ein, welche Geräte du hast – PV-Anlage, Batteriespeicher, Wärmepumpe, E-Auto – samt Leistung bzw. Kapazität, mit der Herkunft „aus Home Assistant“. Was du dort selbst eingetragen hast, bleibt; weicht Home Assistant ab, siehst du einen Vorschlag zum Übernehmen. Schaltest du die Freigabe ab, bleiben die Werte stehen und werden nicht mehr geändert; offene Vorschläge verschwinden.\n\nDie Verwaltung der EEG sieht, welche Freigaben eingeschaltet sind und welche Version der Integration läuft.",
+        "description": "Lege fest, welche Daten zwischen der EEG und Home Assistant fließen. Alle Freigaben sind freiwillig und jederzeit widerrufbar. Bevor etwas gespeichert wird, zeigt der letzte Schritt, was übertragen wird.\n\n**Viertelstundenwerte** · nur Empfang: Home Assistant holt die Werte von der EEG und sendet dafür nichts.\n\n**Haushaltsprofil** · für die EEG-Verwaltung: Zweck: {purpose}. Sehen dürfen es: {recipients}. Übertragen werden je Gerät Typ, Hersteller, Modell, die zuständige Home-Assistant-Integration und Kennwerte, dazu deine Angaben zu den Lieferverträgen und unter „Weitere Geräte oder Anmerkungen“, der Zeitpunkt deiner Freigabe, die Version der Integration und der Zweck – keine Messwerte, keine Gerätenamen, keine Seriennummern. Das Haushaltsprofil erscheint nicht in „Meine Angaben“. Schaltest du die Freigabe ab, wird es gelöscht.\n\n**Geräte in „Meine Angaben“** · Meine Angaben: Trägt in dein Profil „Meine Angaben“ (Mitgliederportal und App) ein, welche Geräte du hast – PV-Anlage, Batteriespeicher, Wärmepumpe, E-Auto – samt Leistung bzw. Kapazität, mit der Herkunft „aus Home Assistant“. Das ist eine eigene Freigabe, unabhängig vom Haushaltsprofil. Was du dort selbst eingetragen hast, bleibt; weicht Home Assistant ab, siehst du einen Vorschlag zum Übernehmen. Schaltest du die Freigabe ab, bleiben die Werte stehen und werden nicht mehr aktualisiert.\n\nDie Verwaltung der EEG sieht außerdem, welche Freigaben eingeschaltet sind und welche Version der Integration läuft.",
         "data": {
-          "import_energy": "Viertelstundenwerte der EEG in die Statistik übernehmen (Stufe 2)",
-          "report_profile": "Haushaltsprofil an die EEG melden (Stufe 3)",
-          "meine_angaben": "Geräte in „Meine Angaben“ eintragen"
+          "import_energy": "Viertelstundenwerte übernehmen · nur Empfang",
+          "report_profile": "Haushaltsprofil melden · für die EEG-Verwaltung",
+          "meine_angaben": "Geräte in „Meine Angaben“ eintragen · Meine Angaben"
+        },
+        "data_description": {
+          "import_energy": "Home Assistant holt die Werte, es wird nichts gesendet.",
+          "report_profile": "Geht an die EEG-Verwaltung, nicht in „Meine Angaben“.",
+          "meine_angaben": "Nur mit dieser Freigabe erscheinen die Geräte in „Meine Angaben“."
         }
       },
       "devices": {
         "title": "Geräte",
-        "description": "Home Assistant hat {count} Energiegeräte erkannt. Wähle aus, welche du der EEG meldest, und ergänze, was Home Assistant nicht weiß. Leere Felder werden nicht übertragen. „Weitere Geräte oder Anmerkungen“ gehen nur ins Haushaltsprofil.",
+        "description": "Home Assistant hat {count} Energiegeräte erkannt; ein Gerät, das über mehrere Integrationen eingebunden ist, steht nur einmal da. Wähle aus, welche du meldest, und ergänze, was Home Assistant nicht weiß. Leere Felder werden nicht übertragen. Fehlt ein Gerät oder ist es falsch eingeordnet, ordne es unter „Geräte von Hand zuordnen“ zu.",
         "data": {
           "devices": "Erkannte Geräte",
           "pv_kwp": "Leistung der PV-Anlage",
           "battery_kwh": "Kapazität des Batteriespeichers",
           "heat_pump_kw": "Elektrische Leistung der Wärmepumpe",
           "wallbox_kw": "Ladeleistung der Wallbox",
-          "has_ev": "Ich habe ein E-Auto",
-          "notes": "Weitere Geräte oder Anmerkungen"
+          "has_ev": "Ich habe ein E-Auto"
+        },
+        "sections": {
+          "manual": {
+            "name": "Geräte von Hand zuordnen",
+            "description": "Für Geräte, die Home Assistant nicht oder falsch erkannt hat. Ein hier zugeordnetes Gerät wird mit diesem Typ gemeldet.",
+            "data": {
+              "inverter": "Wechselrichter",
+              "battery": "Batteriespeicher",
+              "heat_pump": "Wärmepumpe",
+              "wallbox": "Wallbox",
+              "electric_vehicle": "E-Auto",
+              "meter": "Zähler",
+              "air_conditioner": "Klimaanlage (wird derzeit nicht übertragen)"
+            }
+          }
         }
       },
       "supply": {
@@ -123,6 +164,17 @@
         "data": {
           "feed_in_product": "Produkt / Vergütungsmodell"
         }
+      },
+      "notes": {
+        "title": "Anmerkungen",
+        "description": "Was hier steht, geht nur ins Haushaltsprofil, nicht in „Meine Angaben“.",
+        "data": {
+          "notes": "Weitere Geräte oder Anmerkungen"
+        }
+      },
+      "summary": {
+        "title": "Das wird übertragen",
+        "description": "{summary}"
       }
     }
   },

@@ -17,8 +17,12 @@ from homeassistant.config_entries import (
     OptionsFlow,
 )
 from homeassistant.core import callback
+from homeassistant.data_entry_flow import section
+from homeassistant.helpers import device_registry as dr
 from homeassistant.helpers.aiohttp_client import async_get_clientsession
 from homeassistant.helpers.selector import (
+    DeviceSelector,
+    DeviceSelectorConfig,
     NumberSelector,
     NumberSelectorConfig,
     NumberSelectorMode,
@@ -49,6 +53,7 @@ from .profile import (
     OPT_FEED_IN_TARIFF,
     OPT_HAS_EV,
     OPT_HEAT_PUMP_KW,
+    OPT_MANUAL,
     OPT_MEINE_ANGABEN,
     OPT_NOTES,
     OPT_PV_KWP,
@@ -60,8 +65,11 @@ from .profile import (
     PURPOSE,
     RECIPIENTS,
     TARIFF_TYPES,
+    TYPES_NOT_SENT,
+    DEVICE_TYPES,
     detect_devices,
 )
+from .summary import build_summary, device_label, language
 from .const import (
     CONF_BASE_URL,
     CONF_CODE,
@@ -241,16 +249,14 @@ class GruenLichtConfigFlow(ConfigFlow, domain=DOMAIN):
             _LOGGER.debug("Überzählige Sitzung konnte nicht abgemeldet werden")
 
 
-TYPE_LABELS = {
-    "de": {"inverter": "Wechselrichter", "battery": "Batteriespeicher", "heat_pump": "Wärmepumpe",
-           "wallbox": "Wallbox", "electric_vehicle": "E-Auto", "meter": "Zähler"},
-    "en": {"inverter": "Inverter", "battery": "Battery", "heat_pump": "Heat pump",
-           "wallbox": "Wallbox", "electric_vehicle": "Electric vehicle", "meter": "Meter"},
-}
+NOT_SENT_NOTE = {"de": "wird derzeit nicht übertragen", "en": "currently not transmitted"}
 
-DEVICE_FIELDS = (OPT_DEVICES, OPT_PV_KWP, OPT_BATTERY_KWH, OPT_HEAT_PUMP_KW, OPT_WALLBOX_KW, OPT_HAS_EV, OPT_NOTES)
+DEVICE_FIELDS = (OPT_DEVICES, OPT_PV_KWP, OPT_BATTERY_KWH, OPT_HEAT_PUMP_KW, OPT_WALLBOX_KW, OPT_HAS_EV)
+NUMBER_FIELDS = (OPT_PV_KWP, OPT_BATTERY_KWH, OPT_HEAT_PUMP_KW, OPT_WALLBOX_KW)
 SUPPLY_FIELDS = (OPT_SUPPLIER, OPT_SUPPLY_PRODUCT, OPT_SUPPLY_TARIFF)
 FEED_IN_FIELDS = (OPT_BUYER, OPT_FEED_IN_PRODUCT, OPT_FEED_IN_TARIFF)
+NOTES_FIELDS = (OPT_NOTES,)
+MANUAL_SECTION = "manual"
 
 
 def _number(unit: str, maximum: float) -> NumberSelector:
@@ -260,8 +266,18 @@ def _number(unit: str, maximum: float) -> NumberSelector:
     )
 
 
+def _no_value(value: Any) -> bool:
+    """Leer heißt: nichts eingetragen. Bei Leistung und Kapazität zählt 0 dazu."""
+    return value is None or value == "" or value == [] or (not isinstance(value, bool) and value == 0)
+
+
 def _suggested(value: Any) -> dict[str, Any]:
-    return {"suggested_value": value} if value not in (None, "") else {}
+    return {} if _no_value(value) else {"suggested_value": value}
+
+
+def _without_zero(user_input: dict[str, Any]) -> dict[str, Any]:
+    """Ein geleertes Zahlenfeld kann als 0 ankommen; gespeichert wird dann keine Angabe."""
+    return {k: (None if k in NUMBER_FIELDS and _no_value(v) else v) for k, v in user_input.items()}
 
 
 def _names(items: list[dict[str, Any]] | None) -> list[str]:
@@ -291,7 +307,13 @@ def _catalog_tariff(items: list[dict[str, Any]] | None, company: str | None, pro
 
 
 class GruenLichtOptionsFlow(OptionsFlow):
-    """Freigaben; Haushaltsprofil und „Meine Angaben" teilen sich die Geräteauswahl."""
+    """Freigabe-Dialog in Schritten: Freigaben, Geräte, Verträge und Anmerkungen, Zusammenfassung.
+
+    Welche Schritte vorkommen, legt `_steps` aus den Freigaben fest. Ein neuer
+    Schritt (zum Beispiel für eine weitere Freigabe) kommt dort an seiner Stelle
+    in die Liste; die übrigen Schritte gehen über `_async_next` weiter und
+    müssen dafür nicht geändert werden.
+    """
 
     def __init__(self) -> None:
         self._data: dict[str, Any] = {}
@@ -304,6 +326,23 @@ class GruenLichtOptionsFlow(OptionsFlow):
     def _take(self, fields: tuple[str, ...], user_input: dict[str, Any]) -> None:
         self._data.update({k: None for k in fields})
         self._data.update(user_input)
+
+    # --- Ablauf -------------------------------------------------------------------
+
+    def _steps(self) -> list[str]:
+        opts = self._opts
+        steps: list[str] = []
+        if opts.get(OPT_REPORT) or opts.get(OPT_MEINE_ANGABEN):
+            steps.append("devices")
+        if opts.get(OPT_REPORT):
+            steps += ["supply", "feed_in", "notes"]
+        steps.append("summary")
+        return steps
+
+    async def _async_next(self, after: str) -> ConfigFlowResult:
+        steps = self._steps()
+        index = steps.index(after) + 1 if after in steps else 0
+        return await getattr(self, f"async_step_{steps[index]}")()
 
     async def _async_catalog(self) -> dict[str, Any]:
         if self._catalog is None:
@@ -332,9 +371,7 @@ class GruenLichtOptionsFlow(OptionsFlow):
     ) -> ConfigFlowResult:
         if user_input is not None:
             self._data.update(user_input)
-            if user_input.get(OPT_REPORT) or user_input.get(OPT_MEINE_ANGABEN):
-                return await self.async_step_devices()
-            return self._finish()
+            return await self._async_next("init")
         opts = self._opts
         return self.async_show_form(
             step_id="init",
@@ -350,32 +387,47 @@ class GruenLichtOptionsFlow(OptionsFlow):
 
     # --- Schritt 2: Geräte ------------------------------------------------------
 
+    def _manual_from_input(self, raw: dict[str, Any] | None) -> dict[str, list[str]]:
+        """Zuordnung von Hand; das eigene Gerät „EEG GrünLicht“ zählt nicht."""
+        dev_reg = dr.async_get(self.hass)
+        own = self.config_entry.entry_id
+        manual: dict[str, list[str]] = {}
+        for dtype, ids in (raw or {}).items():
+            if dtype not in DEVICE_TYPES:
+                continue
+            keep = [
+                i for i in ([ids] if isinstance(ids, str) else ids or [])
+                if (device := dev_reg.async_get(i)) is not None and own not in device.config_entries
+            ]
+            if keep:
+                manual[dtype] = keep
+        return manual
+
     async def async_step_devices(
         self, user_input: dict[str, Any] | None = None
     ) -> ConfigFlowResult:
         if user_input is not None:
-            self._take(DEVICE_FIELDS, user_input)
-            # Lieferverträge gehören nur zum Haushaltsprofil.
-            if self._opts.get(OPT_REPORT):
-                return await self.async_step_supply()
-            return self._finish()
+            user_input = dict(user_input)
+            self._data[OPT_MANUAL] = self._manual_from_input(user_input.pop(MANUAL_SECTION, None))
+            self._take(DEVICE_FIELDS, _without_zero(user_input))
+            return await self._async_next("devices")
 
         opts = self._opts
-        lang = "de" if self.hass.config.language.startswith("de") else "en"
-        detected = detect_devices(self.hass)
-        keys = [d.key for d in detected]
-        chosen = [k for k in (opts.get(OPT_DEVICES) or keys) if k in keys]
+        lang = language(self.hass)
+        manual = opts.get(OPT_MANUAL) or {}
+        detected = [d for d in detect_devices(self.hass, manual) if not d.manual]
+        selected = set(opts.get(OPT_DEVICES) or [])
+        chosen = [d.key for d in detected if not selected or d.keys & selected]
         schema: dict[Any, Any] = {}
         if detected:
+            options = []
+            for d in detected:
+                label = device_label(d, lang)
+                if d.type in TYPES_NOT_SENT:
+                    label += f" – {NOT_SENT_NOTE[lang]}"
+                options.append(SelectOptionDict(value=d.key, label=label))
             schema[vol.Optional(OPT_DEVICES, default=chosen)] = SelectSelector(
-                SelectSelectorConfig(
-                    options=[
-                        SelectOptionDict(value=d.key, label=f"{TYPE_LABELS[lang][d.type]}: {d.label}")
-                        for d in detected
-                    ],
-                    multiple=True,
-                    mode=SelectSelectorMode.LIST,
-                )
+                SelectSelectorConfig(options=options, multiple=True, mode=SelectSelectorMode.LIST)
             )
         # Obergrenzen wie in „Meine Angaben" (eeg-stack weist größere Werte ab).
         schema[vol.Optional(OPT_PV_KWP, description=_suggested(opts.get(OPT_PV_KWP)))] = _number("kWp", 100)
@@ -383,8 +435,16 @@ class GruenLichtOptionsFlow(OptionsFlow):
         schema[vol.Optional(OPT_HEAT_PUMP_KW, description=_suggested(opts.get(OPT_HEAT_PUMP_KW)))] = _number("kW", 20)
         schema[vol.Optional(OPT_WALLBOX_KW, description=_suggested(opts.get(OPT_WALLBOX_KW)))] = _number("kW", 22)
         schema[vol.Optional(OPT_HAS_EV, default=bool(opts.get(OPT_HAS_EV, False)))] = bool
-        schema[vol.Optional(OPT_NOTES, description=_suggested(opts.get(OPT_NOTES)))] = TextSelector(
-            TextSelectorConfig(multiline=True)
+        schema[vol.Optional(MANUAL_SECTION)] = section(
+            vol.Schema(
+                {
+                    vol.Optional(dtype, description=_suggested(manual.get(dtype))): DeviceSelector(
+                        DeviceSelectorConfig(multiple=True)
+                    )
+                    for dtype in DEVICE_TYPES
+                }
+            ),
+            {"collapsed": not manual},
         )
         return self.async_show_form(
             step_id="devices",
@@ -392,7 +452,7 @@ class GruenLichtOptionsFlow(OptionsFlow):
             description_placeholders={"count": str(len(detected))},
         )
 
-    # --- Schritt 3: Strombezug --------------------------------------------------
+    # --- Schritt 3: Verträge und Anmerkungen (nur Haushaltsprofil) ----------------
 
     async def async_step_supply(
         self, user_input: dict[str, Any] | None = None
@@ -405,7 +465,7 @@ class GruenLichtOptionsFlow(OptionsFlow):
             # der Lieferant dort Produkte hat, sonst als Freitext.
             if suppliers and user_input.get(OPT_SUPPLIER):
                 return await self.async_step_supply_product()
-            return await self.async_step_feed_in()
+            return await self._async_next("supply")
 
         opts = self._opts
         schema: dict[Any, Any] = {
@@ -422,7 +482,7 @@ class GruenLichtOptionsFlow(OptionsFlow):
         if user_input is not None:
             self._data[OPT_SUPPLY_PRODUCT] = user_input.get(OPT_SUPPLY_PRODUCT)
             self._fill_tariff(OPT_SUPPLY_TARIFF, "suppliers", OPT_SUPPLIER, OPT_SUPPLY_PRODUCT)
-            return await self.async_step_feed_in()
+            return await self._async_next("supply")
         catalog = await self._async_catalog()
         products = _products(catalog.get("suppliers"), self._opts.get(OPT_SUPPLIER))
         return self.async_show_form(
@@ -435,8 +495,6 @@ class GruenLichtOptionsFlow(OptionsFlow):
             description_placeholders={"company": str(self._opts.get(OPT_SUPPLIER))},
         )
 
-    # --- Schritt 4: Einspeisung ---------------------------------------------------
-
     async def async_step_feed_in(
         self, user_input: dict[str, Any] | None = None
     ) -> ConfigFlowResult:
@@ -446,7 +504,7 @@ class GruenLichtOptionsFlow(OptionsFlow):
             self._take(FEED_IN_FIELDS, user_input)
             if buyers and user_input.get(OPT_BUYER):
                 return await self.async_step_feed_in_product()
-            return self._finish()
+            return await self._async_next("feed_in")
 
         opts = self._opts
         schema: dict[Any, Any] = {
@@ -463,7 +521,7 @@ class GruenLichtOptionsFlow(OptionsFlow):
         if user_input is not None:
             self._data[OPT_FEED_IN_PRODUCT] = user_input.get(OPT_FEED_IN_PRODUCT)
             self._fill_tariff(OPT_FEED_IN_TARIFF, "feedInBuyers", OPT_BUYER, OPT_FEED_IN_PRODUCT)
-            return self._finish()
+            return await self._async_next("feed_in")
         catalog = await self._async_catalog()
         products = _products(catalog.get("feedInBuyers"), self._opts.get(OPT_BUYER))
         return self.async_show_form(
@@ -476,15 +534,47 @@ class GruenLichtOptionsFlow(OptionsFlow):
             description_placeholders={"company": str(self._opts.get(OPT_BUYER))},
         )
 
-    def _fill_tariff(self, tariff_key: str, section: str, company_key: str, product_key: str) -> None:
+    def _fill_tariff(self, tariff_key: str, section_key: str, company_key: str, product_key: str) -> None:
         """Weiß das Mitglied die Tarifart nicht, sie aber der Katalog, wird sie übernommen."""
         if self._data.get(tariff_key) not in (None, "unknown"):
             return
         known = _catalog_tariff(
-            (self._catalog or {}).get(section), self._data.get(company_key), self._data.get(product_key)
+            (self._catalog or {}).get(section_key), self._data.get(company_key), self._data.get(product_key)
         )
         if known:
             self._data[tariff_key] = known
+
+    async def async_step_notes(
+        self, user_input: dict[str, Any] | None = None
+    ) -> ConfigFlowResult:
+        if user_input is not None:
+            self._take(NOTES_FIELDS, user_input)
+            return await self._async_next("notes")
+        return self.async_show_form(
+            step_id="notes",
+            data_schema=vol.Schema(
+                {
+                    vol.Optional(OPT_NOTES, description=_suggested(self._opts.get(OPT_NOTES))): TextSelector(
+                        TextSelectorConfig(multiline=True)
+                    )
+                }
+            ),
+        )
+
+    # --- Schritt 4: Zusammenfassung ------------------------------------------------
+
+    async def async_step_summary(
+        self, user_input: dict[str, Any] | None = None
+    ) -> ConfigFlowResult:
+        if user_input is not None:
+            return self._finish()
+        return self.async_show_form(
+            step_id="summary",
+            data_schema=vol.Schema({}),
+            description_placeholders={
+                "summary": build_summary(self.hass, self._opts, dict(self.config_entry.options))
+            },
+        )
 
     # --- Abschluss ----------------------------------------------------------------
 

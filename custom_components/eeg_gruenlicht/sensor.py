@@ -12,6 +12,8 @@ from homeassistant.core import HomeAssistant
 from homeassistant.helpers.entity_platform import AddEntitiesCallback
 
 from .entity import GruenLichtEntity
+from .profile import OPT_MEINE_ANGABEN, OPT_REPORT
+from .results import NOT_ENABLED, STATUSES, WITHDRAWN
 
 
 async def async_setup_entry(
@@ -28,6 +30,8 @@ async def async_setup_entry(
             ImportedUntilSensor(coordinator),
             ProfileReportedSensor(coordinator),
             MeineAngabenReportedSensor(coordinator),
+            ReportResultSensor(coordinator, "profile_result", "reporter", OPT_REPORT),
+            ReportResultSensor(coordinator, "meine_angaben_result", "meine_angaben", OPT_MEINE_ANGABEN),
         ]
     )
 
@@ -139,3 +143,36 @@ class MeineAngabenReportedSensor(GruenLichtEntity, SensorEntity):
         if not reporter or not reporter.reported_at:
             return None
         return datetime.fromisoformat(reporter.reported_at)
+
+
+class ReportResultSensor(GruenLichtEntity, SensorEntity):
+    """Ergebnis der letzten Meldung: angenommen, teilweise, abgelehnt, fehlgeschlagen, beendet."""
+
+    _attr_device_class = SensorDeviceClass.ENUM
+    _attr_entity_category = EntityCategory.DIAGNOSTIC
+    _attr_options = STATUSES
+
+    def __init__(self, coordinator, key: str, reporter_attr: str, option: str) -> None:
+        super().__init__(coordinator, key)
+        self._reporter_attr = reporter_attr
+        self._option = option
+
+    def _result(self):
+        reporter = getattr(self.coordinator, self._reporter_attr, None)
+        result = reporter.result if reporter else None
+        enabled = bool(self.coordinator.config_entry.options.get(self._option))
+        if result is None or (not enabled and result.status != WITHDRAWN):
+            return None
+        return result
+
+    @property
+    def native_value(self) -> str:
+        result = self._result()
+        return result.status if result else NOT_ENABLED
+
+    @property
+    def extra_state_attributes(self) -> dict[str, Any]:
+        result = self._result()
+        if result is None:
+            return {}
+        return {"reason": result.reason, "rejected_fields": result.rejected, "at": result.at}

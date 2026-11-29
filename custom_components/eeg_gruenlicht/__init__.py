@@ -5,6 +5,7 @@ Stufe 2: Viertelstundenwerte der EEG als Langzeitstatistik (abschaltbar).
 Stufe 3: Haushaltsprofil (Geräte, Lieferverträge) an die EEG — nur nach Freigabe.
 Ab 0.4.0: Geräte in „Meine Angaben" (eigene Freigabe) und Statusmeldung
 (Version, welche Freigaben an sind) für die Mitgliederverwaltung.
+Ab 0.5.0: Ergebnis jeder Meldung als Meldung in Home Assistant und als Diagnose-Sensor.
 """
 
 from __future__ import annotations
@@ -78,8 +79,10 @@ async def async_setup_entry(hass: HomeAssistant, entry: GruenLichtConfigEntry) -
     coordinator.importer = importer
 
     reporter = ProfileReporter(hass, client, entry)
+    await reporter.async_load()
     coordinator.reporter = reporter
     meine_angaben = MeineAngabenReporter(hass, client, entry)
+    await meine_angaben.async_load()
     coordinator.meine_angaben = meine_angaben
 
     await hass.config_entries.async_forward_entry_setups(entry, PLATFORMS)

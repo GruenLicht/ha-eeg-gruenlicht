@@ -13,7 +13,7 @@ from custom_components.eeg_gruenlicht.const import DOMAIN
 BASE = "https://api.eeg-gruenlicht.at/api"
 MEMBER = {
     "id": "m-123",
-    "name": "Christoph Test",
+    "name": "Test Mitglied",
     "membershipNo": "0815",
     "community": "Grünes Licht Bad Vöslau",
     "communityId": "community-test",
@@ -66,7 +66,7 @@ async def test_pairing_creates_entry_and_sensors(hass: HomeAssistant, aioclient_
 
     result = await _run_flow(hass)
     assert result["type"] is FlowResultType.CREATE_ENTRY
-    assert result["title"] == "EEG GrünLicht – Christoph Test"
+    assert result["title"] == "EEG GrünLicht – Test Mitglied"
     assert result["data"]["session_token"] == "tok-abc"
     assert "BEGIN PRIVATE KEY" in result["data"]["private_key"]
     await hass.async_block_till_done()
