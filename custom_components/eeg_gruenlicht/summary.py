@@ -12,30 +12,36 @@ from typing import Any
 
 from homeassistant.core import HomeAssistant
 
-from .const import CONF_IMPORT_ENERGY
+from .const import CONF_FORECAST, CONF_IMPORT_ENERGY
+from .live import OPT_LIVE, OPT_LIVE_KWP, OPT_LIVE_SENSOR
 from .meine_angaben import build_fields
 from .profile import (
     OPT_MEINE_ANGABEN,
     OPT_REPORT,
+    PURPOSE,
     TYPES_NOT_SENT,
     build_payload,
+    consent_purpose,
     selected_devices,
 )
 
 # Ziel-Etiketten der Freigaben (Reihenfolge = Reihenfolge in der Zusammenfassung)
 TARGET_MEINE_ANGABEN = "meine_angaben"
 TARGET_ADMINISTRATION = "administration"
+TARGET_FORECAST = "forecast"
 TARGET_RECEIVE = "receive"
 
 TARGETS = {
     "de": {
         TARGET_MEINE_ANGABEN: "Meine Angaben",
         TARGET_ADMINISTRATION: "für die EEG-Verwaltung",
+        TARGET_FORECAST: "EEG-Prognose",
         TARGET_RECEIVE: "nur Empfang",
     },
     "en": {
         TARGET_MEINE_ANGABEN: "Meine Angaben",
         TARGET_ADMINISTRATION: "for the community administration",
+        TARGET_FORECAST: "community forecast",
         TARGET_RECEIVE: "receive only",
     },
 }
@@ -76,8 +82,14 @@ _T = {
         "meta": "dazu der Zeitpunkt deiner Freigabe, die Version der Integration und der Zweck",
         "profile_end": "Das Haushaltsprofil wird bei der EEG gelöscht.",
         "profile_off": "Haushaltsprofil: aus",
-        "import_on": "Viertelstundenwerte: Home Assistant holt sie von der EEG, dafür wird nichts gesendet.",
-        "import_off": "Viertelstundenwerte: aus",
+        "import_on": "Viertelstunden- und Tageswerte: Home Assistant holt sie von der EEG, dafür wird nichts gesendet.",
+        "import_off": "Viertelstunden- und Tageswerte: aus",
+        "forecast_on": "Überschuss-Vorschau: Home Assistant holt sie alle 15 Minuten; sie enthält nur Summen der ganzen Gemeinschaft.",
+        "forecast_off": "Überschuss-Vorschau: aus",
+        "live_on": "Live-Erzeugung: je Viertelstunde der Mittelwert der Leistung aus „{sensor}“, dazu {kwp} kWp und der Zeitpunkt deiner Einwilligung. Kein Verbrauch, keine Werte von vor deiner Einwilligung.",
+        "live_end": "Die Freigabe endet. Die EEG löscht die übermittelten Werte.",
+        "live_off": "Live-Erzeugung: aus",
+        "purpose_new": "Der Zweck des Haushaltsprofils ist erweitert: {purpose}. Mit **Submit** willigst du in den erweiterten Zweck ein.",
         "save": "Mit **Submit** speicherst du die Freigaben.",
     },
     "en": {
@@ -97,8 +109,14 @@ _T = {
         "meta": "plus the time of your consent, the integration version and the purpose",
         "profile_end": "The household profile is deleted at the energy community.",
         "profile_off": "Household profile: off",
-        "import_on": "Quarter-hour values: Home Assistant fetches them from the energy community and sends nothing for it.",
-        "import_off": "Quarter-hour values: off",
+        "import_on": "Quarter-hour and daily values: Home Assistant fetches them from the energy community and sends nothing for it.",
+        "import_off": "Quarter-hour and daily values: off",
+        "forecast_on": "Surplus preview: Home Assistant fetches it every 15 minutes; it only contains totals of the whole community.",
+        "forecast_off": "Surplus preview: off",
+        "live_on": "Live generation: per quarter hour the average power of “{sensor}”, plus {kwp} kWp and the time of your consent. No consumption, no values from before your consent.",
+        "live_end": "The consent ends. The energy community deletes the transmitted values.",
+        "live_off": "Live generation: off",
+        "purpose_new": "The purpose of the household profile has been extended: {purpose}. Select **Submit** to consent to the extended purpose.",
         "save": "Select **Submit** to save the consents.",
     },
 }
@@ -152,6 +170,8 @@ def _administration(hass: HomeAssistant, options: dict[str, Any], previous: dict
         lines.append(t["profile_end"] if previous.get(OPT_REPORT) else t["profile_off"])
         return lines
     payload = build_payload(hass, options)
+    if previous.get(OPT_REPORT) and consent_purpose(previous) != PURPOSE:
+        lines.append(t["purpose_new"].format(purpose=PURPOSE))
     lines.append(t["profile"])
     sub: list[str] = []
     for dev in payload["devices"]:
@@ -178,9 +198,22 @@ def _administration(hass: HomeAssistant, options: dict[str, Any], previous: dict
     return lines + [f"  - {s}" for s in sub]
 
 
+def _live(hass: HomeAssistant, options: dict[str, Any], previous: dict[str, Any], lang: str) -> list[str]:
+    t = _T[lang]
+    if not options.get(OPT_LIVE):
+        return [t["live_end"] if previous.get(OPT_LIVE) else t["live_off"]]
+    entity_id = options.get(OPT_LIVE_SENSOR) or ""
+    state = hass.states.get(entity_id)
+    return [t["live_on"].format(sensor=state.name if state else entity_id,
+                                kwp=_num(options.get(OPT_LIVE_KWP) or 0, lang))]
+
+
 def _receive(options: dict[str, Any], lang: str) -> list[str]:
     t = _T[lang]
-    return [t["import_on"] if options.get(CONF_IMPORT_ENERGY, True) else t["import_off"]]
+    return [
+        t["import_on"] if options.get(CONF_IMPORT_ENERGY, True) else t["import_off"],
+        t["forecast_on"] if options.get(CONF_FORECAST, True) else t["forecast_off"],
+    ]
 
 
 def build_summary(hass: HomeAssistant, options: dict[str, Any], previous: dict[str, Any]) -> str:
@@ -189,6 +222,7 @@ def build_summary(hass: HomeAssistant, options: dict[str, Any], previous: dict[s
     sections = (
         (TARGET_MEINE_ANGABEN, _meine_angaben(hass, options, previous, lang)),
         (TARGET_ADMINISTRATION, _administration(hass, options, previous, lang)),
+        (TARGET_FORECAST, _live(hass, options, previous, lang)),
         (TARGET_RECEIVE, _receive(options, lang)),
     )
     out: list[str] = []

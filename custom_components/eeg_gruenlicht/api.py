@@ -15,6 +15,7 @@ import json
 import re
 import secrets
 import time
+from collections.abc import Mapping
 from typing import Any
 from urllib.parse import urlsplit
 
@@ -34,7 +35,24 @@ class GruenLichtError(Exception):
 
 
 class GruenLichtConnectionError(GruenLichtError):
-    """API nicht erreichbar, Zeitüberschreitung oder 5xx."""
+    """API nicht erreichbar, Zeitüberschreitung, 429 oder 5xx; `retry_after` in Sekunden, falls bekannt."""
+
+    def __init__(self, message: str = "", retry_after: float | None = None, reason: str | None = None) -> None:
+        super().__init__(message)
+        self.retry_after = retry_after
+        self.reason = reason
+
+
+class GruenLichtConflict(GruenLichtError):
+    """409: eine andere Instanz desselben Mitglieds hält die Freigabe."""
+
+    def __init__(self, reason: str) -> None:
+        super().__init__(reason)
+        self.reason = reason
+
+
+class GruenLichtTooLarge(GruenLichtError):
+    """413: zu viele Werte in einem Aufruf."""
 
 
 class GruenLichtAuthError(GruenLichtError):
@@ -47,6 +65,13 @@ class GruenLichtRejected(GruenLichtError):
     def __init__(self, reason: str) -> None:
         super().__init__(reason)
         self.reason = reason
+
+
+def _retry_after(headers: Mapping[str, str] | None) -> float | None:
+    try:
+        return max(0.0, float((headers or {}).get("Retry-After")))
+    except (TypeError, ValueError):
+        return None
 
 
 def _reason(data: Any, status: int) -> str:
@@ -169,11 +194,23 @@ class GruenLichtClient:
     async def _request(
         self, method: str, path: str, body: dict[str, Any] | None = None, authed: bool = True
     ) -> tuple[int, Any]:
+        status, data, _ = await self._request_full(method, path, body, authed)
+        return status, data
+
+    async def _request_full(
+        self,
+        method: str,
+        path: str,
+        body: dict[str, Any] | None = None,
+        authed: bool = True,
+        extra_headers: dict[str, str] | None = None,
+    ) -> tuple[int, Any, Mapping[str, str]]:
         url = f"{self._base}{path}"
         token = self.session_token if authed else None
         headers = {
             "Accept": "application/json",
             "DPoP": self._key.proof(method, url, token),
+            **(extra_headers or {}),
         }
         if token:
             headers["Authorization"] = f"DPoP {token}"
@@ -181,13 +218,18 @@ class GruenLichtClient:
             async with self._http.request(
                 method, url, json=body, headers=headers, timeout=REQUEST_TIMEOUT
             ) as resp:
-                if resp.status >= 500:
-                    raise GruenLichtConnectionError(f"HTTP {resp.status}")
                 try:
                     data = await resp.json(content_type=None)
                 except (aiohttp.ContentTypeError, ValueError):
                     data = None
-                return resp.status, data
+                # 429 beim Koppeln (ohne Sitzung) wertet der Aufrufer selbst aus.
+                if resp.status >= 500 or (resp.status == 429 and authed):
+                    raise GruenLichtConnectionError(
+                        f"HTTP {resp.status}",
+                        retry_after=_retry_after(resp.headers),
+                        reason=_reason(data, resp.status),
+                    )
+                return resp.status, data, resp.headers or {}
         except (aiohttp.ClientError, asyncio.TimeoutError) as err:
             raise GruenLichtConnectionError(str(err)) from err
 
@@ -300,6 +342,60 @@ class GruenLichtClient:
         except GruenLichtConnectionError:
             return None
         return data if status == 200 and isinstance(data, dict) else None
+
+    async def energy_daily(self, day_from: str, day_to: str, scope: str | None = None) -> dict[str, Any]:
+        """GET /energy/daily — Tageswerte (Wiener Kalendertage), höchstens 62 Tage; scope=eeg für die ganze EEG."""
+        query = f"/energy/daily?from={day_from}&to={day_to}" + (f"&scope={scope}" if scope else "")
+        status, data = await self._request("GET", query)
+        if status == 200 and isinstance(data, dict):
+            return data
+        if status in (401, 403):
+            raise GruenLichtAuthError
+        if 400 <= status < 500:
+            raise GruenLichtRejected(_reason(data, status))
+        raise GruenLichtConnectionError(f"HTTP {status}")
+
+    async def surplus_forecast(self, etag: str | None = None) -> tuple[str, dict[str, Any] | None, str | None]:
+        """GET /eeg/surplus-forecast — Summen der ganzen Gemeinschaft.
+
+        Ergebnis: ("ok", Prognose, ETag), ("not_modified", None, ETag) oder ("none", None, None).
+        """
+        headers = {"If-None-Match": etag} if etag else None
+        status, data, resp_headers = await self._request_full(
+            "GET", "/eeg/surplus-forecast", extra_headers=headers
+        )
+        if status == 200 and isinstance(data, dict):
+            return "ok", data, resp_headers.get("ETag")
+        if status == 304:
+            return "not_modified", None, etag
+        if status == 404:
+            return "none", None, None
+        if status in (401, 403):
+            raise GruenLichtAuthError
+        raise GruenLichtConnectionError(f"HTTP {status}", reason=_reason(data, status))
+
+    async def put_live_generation(self, body: dict[str, Any]) -> dict[str, Any]:
+        """PUT /home-assistant/live-generation — Mittelwerte der PV-Leistung je Viertelstunde."""
+        status, data = await self._request("PUT", "/home-assistant/live-generation", body)
+        if status == 200:
+            return data if isinstance(data, dict) else {}
+        if status == 401:
+            raise GruenLichtAuthError
+        if status == 409:
+            raise GruenLichtConflict(_reason(data, status))
+        if status == 413:
+            raise GruenLichtTooLarge(_reason(data, status))
+        if 400 <= status < 500:
+            raise GruenLichtRejected(_reason(data, status))
+        raise GruenLichtConnectionError(f"HTTP {status}")
+
+    async def delete_live_generation(self) -> None:
+        """DELETE /home-assistant/live-generation — Freigabe beendet, die API löscht alle Werte."""
+        status, _ = await self._request("DELETE", "/home-assistant/live-generation")
+        if status == 401:
+            raise GruenLichtAuthError
+        if status not in (200, 204, 404):
+            raise GruenLichtConnectionError(f"HTTP {status}")
 
     async def logout(self) -> None:
         """DELETE /session — Sitzung sofort widerrufen."""

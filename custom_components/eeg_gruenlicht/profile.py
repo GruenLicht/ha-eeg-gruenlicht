@@ -32,8 +32,14 @@ from .results import ACCEPTED, FAILED, KIND_PROFILE, REJECTED, WITHDRAWN, Report
 _LOGGER = logging.getLogger(__name__)
 
 # Zweck und Empfänger — stehen auch im Freigabe-Dialog; der Zweck geht mit der Meldung mit.
-PURPOSE = "individuellere Angebote der EEG"
-RECIPIENTS = "Vorstand der EEG und Berechtigte"
+# Gemeldet wird der Zweck, in den das Mitglied eingewilligt hat: Wer vor 0.5.0
+# eingewilligt hat, meldet den bisherigen Zweck, bis es den Dialog neu bestätigt.
+PURPOSE = "individuellere Angebote und Gestaltung der EEG-Tarife"
+LEGACY_PURPOSE = "individuellere Angebote der EEG"
+RECIPIENTS = (
+    "Vorstand der EEG und Berechtigte; Stromlieferant und Tarif sehen außerdem "
+    "Administratoren der EEG-Verwaltung in einer Auswertung der Tarife"
+)
 
 # Gerätetypen
 INVERTER = "inverter"
@@ -47,7 +53,7 @@ DEVICE_TYPES = (INVERTER, BATTERY, HEAT_PUMP, WALLBOX, EV, METER, AIR_CONDITIONE
 
 # Typen, die das Plugin erkennt und anzeigt, aber noch nicht an die EEG sendet,
 # solange die GrünLicht-API sie nicht ausdrücklich annimmt.
-TYPES_NOT_SENT = frozenset({AIR_CONDITIONER})
+TYPES_NOT_SENT: frozenset[str] = frozenset()
 
 # Je Integration ein Gerät dieses Typs; die anderen Typen zählen je Gerät
 # (mehrere Wechselrichter, Batterien, Zähler, Klimaanlagen).
@@ -118,6 +124,7 @@ class DetectedDevice:
     aliases: list[str] = field(default_factory=list)       # device_ids zusammengeführter Einträge
     integrations: list[str] = field(default_factory=list)  # alle Integrationen dieses Geräts
     manual: bool = False                                     # von Hand zugeordnet
+    merge_reasons: list[str] = field(default_factory=list)   # warum Einträge zusammengeführt wurden
 
     @property
     def label(self) -> str:
@@ -169,6 +176,17 @@ def _classify(domain: str, device: dr.DeviceEntry) -> str | None:
     if _RE_WALLBOX.search(text):
         return WALLBOX
     return None
+
+
+def unclassified_reason(domain: str, device: dr.DeviceEntry) -> str:
+    """Warum ein Gerät keinem Typ zugeordnet wurde (für die Diagnose)."""
+    if domain == DAIKIN_ONECTA:
+        return "daikin_model_unknown"
+    if domain == EBUSD or re.search(r"ebusd", _text(device), re.I) or _RE_EBUS_MAKERS.search(device.manufacturer or ""):
+        return "ebus_not_heat_pump"
+    if domain in INVERTER_DOMAINS:
+        return "gateway_or_no_model"
+    return "no_rule_for_integration"
 
 
 def _score(device: dr.DeviceEntry) -> int:
@@ -260,6 +278,7 @@ def _merge(devices: list[DetectedDevice]) -> list[DetectedDevice]:
         if target is None:
             merged.append(dev)
             continue
+        target.merge_reasons.append("serial_number" if target.serial and dev.serial else "manufacturer_model")
         target.aliases.extend(k for k in dev.keys if k not in target.keys)
         target.integrations.extend(i for i in dev.integrations if i not in target.integrations)
         target.serial = target.serial or dev.serial
@@ -335,6 +354,7 @@ OPT_FEED_IN_PRODUCT = "feed_in_product"
 OPT_FEED_IN_TARIFF = "feed_in_tariff_type"
 OPT_NOTES = "notes"
 OPT_CONSENT_AT = "profile_consent_at"
+OPT_CONSENT_PURPOSE = "profile_consent_purpose"
 # Dritte Freigabe (ab 0.4.0), unabhängig vom Haushaltsprofil: siehe meine_angaben.py
 OPT_MEINE_ANGABEN = "meine_angaben"
 
@@ -348,6 +368,11 @@ def selected_devices(hass: HomeAssistant, options: dict[str, Any]) -> list[Detec
         d for d in detect_devices(hass, options.get(OPT_MANUAL))
         if d.manual or d.keys & selected
     ]
+
+
+def consent_purpose(options: dict[str, Any]) -> str:
+    """Der Zweck, in den das Mitglied eingewilligt hat."""
+    return options.get(OPT_CONSENT_PURPOSE) or (LEGACY_PURPOSE if options.get(OPT_CONSENT_AT) else PURPOSE)
 
 
 def build_payload(hass: HomeAssistant, options: dict[str, Any]) -> dict[str, Any]:
@@ -386,12 +411,16 @@ def build_payload(hass: HomeAssistant, options: dict[str, Any]) -> dict[str, Any
     return {
         "pluginVersion": VERSION,
         "consentAt": options.get(OPT_CONSENT_AT),
-        "purpose": PURPOSE,
+        "purpose": consent_purpose(options),
         "devices": [d.as_payload() for d in devices],
         "supply": contract(OPT_SUPPLIER, OPT_SUPPLY_PRODUCT, OPT_SUPPLY_TARIFF),
         "feedIn": contract(OPT_BUYER, OPT_FEED_IN_PRODUCT, OPT_FEED_IN_TARIFF),
         "notes": (options.get(OPT_NOTES) or "").strip() or None,
     }
+
+
+# Nach einem Fehler etwa eine Stunde später erneut melden statt erst am nächsten Tag.
+RETRY_SECONDS = 3600
 
 
 class ProfileReporter:
@@ -404,6 +433,7 @@ class ProfileReporter:
         self._store: Store[dict[str, Any]] = Store(hass, 1, f"{DOMAIN}.{entry.entry_id}.profile")
         self.reported_at: str | None = None
         self.result: ReportResult | None = None
+        self.retry_in: float | None = None  # Sekunden bis zum nächsten Versuch, wenn nötig
 
     async def async_load(self) -> dict[str, Any]:
         data = await self._store.async_load() or {}
@@ -424,6 +454,7 @@ class ProfileReporter:
 
     async def async_sync(self) -> None:
         data = await self.async_load()
+        self.retry_in = None
         if self.entry.options.get(OPT_REPORT):
             payload = build_payload(self.hass, dict(self.entry.options))
             try:
@@ -435,6 +466,7 @@ class ProfileReporter:
                 await self._async_record(data, ReportResult(REJECTED, reason=err.reason), payload)
                 return
             except GruenLichtError as err:
+                self.retry_in = getattr(err, "retry_after", None) or RETRY_SECONDS
                 await self._async_record(data, ReportResult(FAILED, reason=str(err)), payload)
                 raise
             self.reported_at = dt_util.utcnow().isoformat()

@@ -29,7 +29,7 @@
     "abort": {
       "already_configured": "Dieses Mitgliedskonto ist bereits verbunden.",
       "reauth_successful": "Die Verbindung ist wiederhergestellt.",
-      "wrong_member": "Der Kurzcode gehört zu einem anderen Mitgliedskonto.",
+      "wrong_member": "Der Kurzcode gehört zu einem anderen Mitgliedsdatensatz. Hast du die EEG gewechselt, bekommst du dort einen neuen Datensatz: Entferne diese Integration und richte sie mit einem neuen Kurzcode neu ein. Deine bisherigen Statistiken bleiben dabei in Home Assistant erhalten, neue Werte kommen unter neuen Namen dazu (siehe Anleitung).",
       "pairing_rejected": "Die Verbindung wurde im Portal abgelehnt.",
       "pairing_expired": "Die Zeit für die Bestätigung ist abgelaufen. Starte die Einrichtung neu.",
       "pairing_denied": "Die EEG hat die Verbindung abgelehnt. Starte die Einrichtung neu."
@@ -39,6 +39,9 @@
     "binary_sensor": {
       "connection": {
         "name": "Verbindung"
+      },
+      "eeg_surplus_now": {
+        "name": "EEG-Überschuss jetzt"
       }
     },
     "sensor": {
@@ -74,7 +77,8 @@
           "partially_accepted": "Teilweise angenommen",
           "rejected": "Abgelehnt",
           "failed": "Fehlgeschlagen",
-          "withdrawn": "Beendet"
+          "withdrawn": "Beendet",
+          "pending": "Wird nachgereicht"
         }
       },
       "meine_angaben_result": {
@@ -85,6 +89,66 @@
           "partially_accepted": "Teilweise angenommen",
           "rejected": "Abgelehnt",
           "failed": "Fehlgeschlagen",
+          "withdrawn": "Beendet",
+          "pending": "Wird nachgereicht"
+        }
+      },
+      "daily_consumption": {
+        "name": "Verbrauch (letzter Tag)"
+      },
+      "daily_from_eeg": {
+        "name": "Bezug aus der EEG (letzter Tag)"
+      },
+      "daily_from_grid": {
+        "name": "Bezug aus dem Netz (letzter Tag)"
+      },
+      "daily_production": {
+        "name": "Erzeugung (letzter Tag)"
+      },
+      "daily_to_eeg": {
+        "name": "Einspeisung in die EEG (letzter Tag)"
+      },
+      "daily_to_grid": {
+        "name": "Einspeisung ins Netz (letzter Tag)"
+      },
+      "daily_eeg_share": {
+        "name": "Anteil aus der EEG (letzter Tag)"
+      },
+      "eeg_daily_consumption": {
+        "name": "EEG gesamt: Verbrauch (letzter Tag)"
+      },
+      "eeg_daily_from_eeg": {
+        "name": "EEG gesamt: Bezug aus der EEG (letzter Tag)"
+      },
+      "eeg_daily_from_grid": {
+        "name": "EEG gesamt: Bezug aus dem Netz (letzter Tag)"
+      },
+      "eeg_daily_production": {
+        "name": "EEG gesamt: Erzeugung (letzter Tag)"
+      },
+      "eeg_daily_to_eeg": {
+        "name": "EEG gesamt: Einspeisung in die EEG (letzter Tag)"
+      },
+      "eeg_daily_to_grid": {
+        "name": "EEG gesamt: Einspeisung ins Netz (letzter Tag)"
+      },
+      "eeg_daily_eeg_share": {
+        "name": "EEG gesamt: Anteil aus der EEG (letzter Tag)"
+      },
+      "eeg_surplus": {
+        "name": "EEG-Überschuss"
+      },
+      "next_surplus_window": {
+        "name": "Nächstes Überschuss-Fenster"
+      },
+      "live_generation_result": {
+        "name": "Live-Erzeugung: Ergebnis",
+        "state": {
+          "not_enabled": "Nicht freigegeben",
+          "active": "Aktiv",
+          "buffering": "Wird nachgereicht",
+          "other_session": "Andere Instanz aktiv",
+          "rejected": "Abgelehnt",
           "withdrawn": "Beendet"
         }
       }
@@ -94,16 +158,22 @@
     "step": {
       "init": {
         "title": "Freigaben",
-        "description": "Lege fest, welche Daten zwischen der EEG und Home Assistant fließen. Alle Freigaben sind freiwillig und jederzeit widerrufbar. Bevor etwas gespeichert wird, zeigt der letzte Schritt, was übertragen wird.\n\n**Viertelstundenwerte** · nur Empfang: Home Assistant holt die Werte von der EEG und sendet dafür nichts.\n\n**Haushaltsprofil** · für die EEG-Verwaltung: Zweck: {purpose}. Sehen dürfen es: {recipients}. Übertragen werden je Gerät Typ, Hersteller, Modell, die zuständige Home-Assistant-Integration und Kennwerte, dazu deine Angaben zu den Lieferverträgen und unter „Weitere Geräte oder Anmerkungen“, der Zeitpunkt deiner Freigabe, die Version der Integration und der Zweck – keine Messwerte, keine Gerätenamen, keine Seriennummern. Das Haushaltsprofil erscheint nicht in „Meine Angaben“. Schaltest du die Freigabe ab, wird es gelöscht.\n\n**Geräte in „Meine Angaben“** · Meine Angaben: Trägt in dein Profil „Meine Angaben“ (Mitgliederportal und App) ein, welche Geräte du hast – PV-Anlage, Batteriespeicher, Wärmepumpe, E-Auto – samt Leistung bzw. Kapazität, mit der Herkunft „aus Home Assistant“. Das ist eine eigene Freigabe, unabhängig vom Haushaltsprofil. Was du dort selbst eingetragen hast, bleibt; weicht Home Assistant ab, siehst du einen Vorschlag zum Übernehmen. Schaltest du die Freigabe ab, bleiben die Werte stehen und werden nicht mehr aktualisiert.\n\nDie Verwaltung der EEG sieht außerdem, welche Freigaben eingeschaltet sind und welche Version der Integration läuft.",
+        "description": "Lege fest, welche Daten zwischen der EEG und Home Assistant fließen. Alle Freigaben sind freiwillig und jederzeit widerrufbar. Bevor etwas gespeichert wird, zeigt der letzte Schritt, was übertragen wird.\n\n**Viertelstunden- und Tageswerte** · nur Empfang: Home Assistant holt deine Werte und die Tagessummen der ganzen EEG und sendet dafür nichts.\n\n**Überschuss-Vorschau** · nur Empfang: Home Assistant holt alle 15 Minuten die Vorschau der EEG bis Ende morgen. Sie enthält nur Summen der ganzen Gemeinschaft. Die Schwelle legt fest, ab welchem Überschuss „EEG-Überschuss jetzt“ an ist.\n\n**Haushaltsprofil** · für die EEG-Verwaltung: Zweck: {purpose}. Sehen dürfen es: {recipients}. Übertragen werden je Gerät Typ, Hersteller, Modell, die zuständige Home-Assistant-Integration und Kennwerte, dazu deine Angaben zu den Lieferverträgen und unter „Weitere Geräte oder Anmerkungen“, der Zeitpunkt deiner Freigabe, die Version der Integration und der Zweck – keine Messwerte, keine Gerätenamen, keine Seriennummern. Das Haushaltsprofil erscheint nicht in „Meine Angaben“. Schaltest du die Freigabe ab, wird es gelöscht.\n\n**Geräte in „Meine Angaben“** · Meine Angaben: Trägt in dein Profil „Meine Angaben“ (Mitgliederportal und App) ein, welche Geräte du hast – PV-Anlage, Batteriespeicher, Wärmepumpe, E-Auto – samt Leistung bzw. Kapazität, mit der Herkunft „aus Home Assistant“. Das ist eine eigene Freigabe, unabhängig vom Haushaltsprofil. Was du dort selbst eingetragen hast, bleibt; weicht Home Assistant ab, siehst du einen Vorschlag zum Übernehmen. Schaltest du die Freigabe ab, bleiben die Werte stehen und werden nicht mehr aktualisiert.\n\n**Live-Erzeugung teilen** · EEG-Prognose: Je Viertelstunde der Mittelwert der Leistung deiner PV-Anlage und ihre Größe in kWp, damit die EEG ihre Erzeugung besser schätzen und vorhersagen kann. Kein Verbrauch. Die EEG verwendet die Werte nur als Summe und bewahrt sie 13 Monate auf; schaltest du die Freigabe ab, löscht sie die Werte.\n\nDie Verwaltung der EEG sieht außerdem, welche Freigaben eingeschaltet sind und welche Version der Integration läuft.",
         "data": {
-          "import_energy": "Viertelstundenwerte übernehmen · nur Empfang",
+          "import_energy": "Viertelstunden- und Tageswerte übernehmen · nur Empfang",
+          "forecast": "Überschuss-Vorschau abrufen · nur Empfang",
+          "surplus_threshold_kw": "Schwelle für „EEG-Überschuss jetzt“",
           "report_profile": "Haushaltsprofil melden · für die EEG-Verwaltung",
-          "meine_angaben": "Geräte in „Meine Angaben“ eintragen · Meine Angaben"
+          "meine_angaben": "Geräte in „Meine Angaben“ eintragen · Meine Angaben",
+          "live_generation": "Live-Erzeugung teilen · EEG-Prognose"
         },
         "data_description": {
           "import_energy": "Home Assistant holt die Werte, es wird nichts gesendet.",
+          "forecast": "Nur Summen der ganzen Gemeinschaft, es wird nichts gesendet.",
+          "surplus_threshold_kw": "Überschuss der ganzen EEG in kW, Standard 4 kW.",
           "report_profile": "Geht an die EEG-Verwaltung, nicht in „Meine Angaben“.",
-          "meine_angaben": "Nur mit dieser Freigabe erscheinen die Geräte in „Meine Angaben“."
+          "meine_angaben": "Nur mit dieser Freigabe erscheinen die Geräte in „Meine Angaben“.",
+          "live_generation": "In einem eigenen Schritt wählst du den Sensor und willigst ein."
         }
       },
       "devices": {
@@ -128,7 +198,7 @@
               "wallbox": "Wallbox",
               "electric_vehicle": "E-Auto",
               "meter": "Zähler",
-              "air_conditioner": "Klimaanlage (wird derzeit nicht übertragen)"
+              "air_conditioner": "Klimaanlage"
             }
           }
         }
@@ -149,6 +219,13 @@
           "supply_product": "Produkt / Tarif"
         }
       },
+      "supply_product_text": {
+        "title": "Anderer Tarif bei {company}",
+        "description": "Trage den Namen deines Tarifs ein.",
+        "data": {
+          "supply_product": "Produkt / Tarif"
+        }
+      },
       "feed_in": {
         "title": "Einspeisung",
         "description": "Wer nimmt deinen Überschussstrom ab, der nicht in der EEG verbraucht wird? Leer lassen, wenn du keine Erzeugungsanlage hast.",
@@ -165,6 +242,13 @@
           "feed_in_product": "Produkt / Vergütungsmodell"
         }
       },
+      "feed_in_product_text": {
+        "title": "Anderer Tarif bei {company}",
+        "description": "Trage den Namen deines Einspeisetarifs ein.",
+        "data": {
+          "feed_in_product": "Produkt / Vergütungsmodell"
+        }
+      },
       "notes": {
         "title": "Anmerkungen",
         "description": "Was hier steht, geht nur ins Haushaltsprofil, nicht in „Meine Angaben“.",
@@ -172,10 +256,28 @@
           "notes": "Weitere Geräte oder Anmerkungen"
         }
       },
+      "live_generation": {
+        "title": "Live-Erzeugung teilen",
+        "description": "Je abgeschlossener Viertelstunde sendet Home Assistant den Mittelwert der Leistung dieses Sensors in kW, dazu die Größe deiner PV-Anlage und den Zeitpunkt deiner Einwilligung. Sonst nichts, auch keinen Verbrauch und keine Werte von vor deiner Einwilligung.\n\nZweck: Die EEG kann damit ihre Erzeugung besser schätzen und vorhersagen. Sie verwendet die Werte nur als Summe aller Anlagen und bewahrt sie 13 Monate auf. Schaltest du die Freigabe ab oder entfernst du die Integration, löscht die EEG alle Werte.",
+        "data": {
+          "live_power_sensor": "Sensor für die Leistung der PV-Anlage",
+          "live_pv_kwp": "Leistung der PV-Anlage (kWp)",
+          "live_consent": "Ich willige ein, dass Home Assistant diese Werte an die EEG sendet."
+        },
+        "data_description": {
+          "live_power_sensor": "Vorgeschlagen aus deinem Wechselrichter; W oder kW.",
+          "live_pv_kwp": "Pflichtfeld, 0,1 bis 100 kWp."
+        }
+      },
       "summary": {
         "title": "Das wird übertragen",
         "description": "{summary}"
       }
+    },
+    "error": {
+      "consent_required": "Ohne deine Einwilligung sendet Home Assistant nichts. Setze den Haken oder schalte die Freigabe im ersten Schritt ab.",
+      "not_power_sensor": "Wähle einen Sensor mit einer Leistung in W, kW oder MW.",
+      "no_statistics": "Dieser Sensor hat keine Statistik in Home Assistant (state_class „measurement“). Ohne sie gibt es keine 5-Minuten-Werte; wähle einen anderen Sensor."
     }
   },
   "selector": {

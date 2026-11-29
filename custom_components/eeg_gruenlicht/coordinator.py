@@ -32,6 +32,9 @@ class GruenLichtCoordinator(DataUpdateCoordinator[dict[str, Any]]):
         self.importer = None  # StatisticsImporter, gesetzt in async_setup_entry
         self.reporter = None  # ProfileReporter (Stufe 3)
         self.meine_angaben = None  # MeineAngabenReporter
+        self.live = None  # LiveGenerationReporter
+        self.daily = None  # DailyValues (mit dem Import der Viertelstundenwerte)
+        self.forecast = None  # SurplusForecast
 
     async def _async_update_data(self) -> dict[str, Any]:
         try:

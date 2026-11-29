@@ -5,6 +5,7 @@ from unittest.mock import patch
 from homeassistant.core import HomeAssistant
 from pytest_homeassistant_custom_component.common import MockConfigEntry
 
+from .conftest import mock_new_endpoints
 from custom_components.eeg_gruenlicht.api import DeviceKey
 from custom_components.eeg_gruenlicht.const import DOMAIN
 
@@ -20,6 +21,7 @@ def _mock(aioclient_mock, *, profile_status=204, profile_json=None, meine=None) 
     aioclient_mock.clear_requests()
     aioclient_mock.get(f"{BASE}/me", json=MEMBER)
     aioclient_mock.get(f"{BASE}/energy", json={"buckets": [], "coverage": {}})
+    mock_new_endpoints(aioclient_mock)
     aioclient_mock.get(f"{BASE}/contract-catalog", json=CATALOG)
     aioclient_mock.put(f"{BASE}/home-assistant/status", status=204)
     aioclient_mock.put(f"{BASE}/home-profile", status=profile_status, json=profile_json)

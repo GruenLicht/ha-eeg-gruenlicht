@@ -8,6 +8,7 @@ from homeassistant.const import STATE_OFF, STATE_ON
 from homeassistant.core import HomeAssistant
 from homeassistant.data_entry_flow import FlowResultType
 
+from .conftest import mock_new_endpoints
 from custom_components.eeg_gruenlicht.const import DOMAIN
 
 BASE = "https://api.eeg-gruenlicht.at/api"
@@ -44,6 +45,7 @@ def _mock_pairing(aioclient_mock, status="confirmed"):
     aioclient_mock.get(f"{BASE}/app/pair/status/p1", json=body)
     # Stufe 2: noch keine Viertelstundenwerte vorhanden.
     aioclient_mock.get(f"{BASE}/energy", json={"buckets": [], "coverage": {}})
+    mock_new_endpoints(aioclient_mock)
     aioclient_mock.put(f"{BASE}/home-assistant/status", status=204)
 
 

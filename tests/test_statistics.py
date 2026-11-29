@@ -11,6 +11,7 @@ from pytest_homeassistant_custom_component.components.recorder.common import (
     async_wait_recording_done,
 )
 
+from .conftest import mock_new_endpoints
 from custom_components.eeg_gruenlicht.api import DeviceKey
 from custom_components.eeg_gruenlicht.const import DOMAIN
 from custom_components.eeg_gruenlicht.statistics import hourly_values, statistic_id
@@ -61,6 +62,7 @@ async def test_import_backfills_and_is_idempotent(hass: HomeAssistant, aioclient
         json={"buckets": _day_buckets(d3, consumption=0.0, from_eeg=0.0), "coverage": coverage},
     )
     aioclient_mock.get(f"{BASE}/energy", json={"buckets": [], "coverage": coverage})
+    mock_new_endpoints(aioclient_mock)
     aioclient_mock.get(f"{BASE}/me", json=MEMBER)
     aioclient_mock.put(f"{BASE}/home-assistant/status", status=204)
 

@@ -7,19 +7,30 @@ from typing import Any
 
 from homeassistant.components.sensor import SensorDeviceClass, SensorEntity
 from homeassistant.config_entries import ConfigEntry
-from homeassistant.const import EntityCategory
+from homeassistant.const import PERCENTAGE, EntityCategory, UnitOfEnergy, UnitOfPower
 from homeassistant.core import HomeAssistant
 from homeassistant.helpers.entity_platform import AddEntitiesCallback
 
+from .const import CONF_SURPLUS_THRESHOLD, DEFAULT_SURPLUS_THRESHOLD
+from .daily import DAILY_FIELDS, SCOPE_EEG, SCOPE_MEMBER
 from .entity import GruenLichtEntity
+from .live import live_configured
 from .profile import OPT_MEINE_ANGABEN, OPT_REPORT
-from .results import NOT_ENABLED, STATUSES, WITHDRAWN
+from .results import LIVE_STATUSES, NOT_ENABLED, STATUSES, WITHDRAWN
 
 
 async def async_setup_entry(
     hass: HomeAssistant, entry: ConfigEntry, async_add_entities: AddEntitiesCallback
 ) -> None:
     coordinator = entry.runtime_data
+    extra: list[SensorEntity] = [LiveResultSensor(coordinator)]
+    if coordinator.daily is not None:
+        for scope in (SCOPE_MEMBER, SCOPE_EEG):
+            extra += [DailySensor(coordinator, scope, metric, field) for metric, field in DAILY_FIELDS]
+            extra.append(DailyShareSensor(coordinator, scope))
+    if coordinator.forecast is not None:
+        extra += [SurplusSensor(coordinator), NextSurplusWindowSensor(coordinator)]
+    async_add_entities(extra)
     async_add_entities(
         [
             MemberFieldSensor(coordinator, "community", "community"),
@@ -176,3 +187,169 @@ class ReportResultSensor(GruenLichtEntity, SensorEntity):
         if result is None:
             return {}
         return {"reason": result.reason, "rejected_fields": result.rejected, "at": result.at}
+
+
+def threshold_kw(coordinator) -> float:
+    value = coordinator.config_entry.options.get(CONF_SURPLUS_THRESHOLD)
+    return float(value) if isinstance(value, (int, float)) and value > 0 else DEFAULT_SURPLUS_THRESHOLD
+
+
+class LiveResultSensor(GruenLichtEntity, SensorEntity):
+    """Stand der Freigabe „Live-Erzeugung teilen“."""
+
+    _attr_device_class = SensorDeviceClass.ENUM
+    _attr_entity_category = EntityCategory.DIAGNOSTIC
+    _attr_options = LIVE_STATUSES
+
+    def __init__(self, coordinator) -> None:
+        super().__init__(coordinator, "live_generation_result")
+
+    def _result(self):
+        live = self.coordinator.live
+        result = live.result if live else None
+        if result is None or (not live_configured(dict(self.coordinator.config_entry.options)) and result.status != WITHDRAWN):
+            return None
+        return result
+
+    @property
+    def native_value(self) -> str:
+        result = self._result()
+        return result.status if result else NOT_ENABLED
+
+    @property
+    def extra_state_attributes(self) -> dict[str, Any]:
+        live = self.coordinator.live
+        result = self._result()
+        if live is None or result is None:
+            return {}
+        return {
+            "reason": result.reason,
+            "last_sent_at": live.data.get("sent_at"),
+            "accepted_total": int(live.data.get("accepted_total", 0)),
+            "rejected_total": int(live.data.get("rejected_total", 0)),
+            "rejected_by_reason": dict(live.data.get("rejected_by_reason") or {}),
+            "buffered_quarters": live.buffered_quarters(),
+        }
+
+
+class DailySensor(GruenLichtEntity, SensorEntity):
+    """Ein Tageswert des letzten vollständigen Tages (eigenes Konto oder ganze EEG)."""
+
+    _attr_device_class = SensorDeviceClass.ENERGY
+    _attr_native_unit_of_measurement = UnitOfEnergy.KILO_WATT_HOUR
+    _attr_suggested_display_precision = 2
+
+    def __init__(self, coordinator, scope: str, metric: str, field: str) -> None:
+        prefix = "eeg_daily" if scope == SCOPE_EEG else "daily"
+        super().__init__(coordinator, f"{prefix}_{metric}")
+        self._scope = scope
+        self._field = field
+
+    def _day(self) -> dict[str, Any] | None:
+        daily = self.coordinator.daily
+        return daily.last_complete_day(self._scope) if daily else None
+
+    @property
+    def native_value(self) -> float | None:
+        value = (self._day() or {}).get(self._field)
+        return float(value) if isinstance(value, (int, float)) else None
+
+    @property
+    def extra_state_attributes(self) -> dict[str, Any]:
+        day = self._day()
+        return {"date": day["date"]} if day else {}
+
+
+class DailyShareSensor(DailySensor):
+    """Anteil aus der EEG am Verbrauch des letzten vollständigen Tages, in Prozent."""
+
+    _attr_device_class = None
+    _attr_native_unit_of_measurement = PERCENTAGE
+    _attr_suggested_display_precision = 1
+    _attr_icon = "mdi:percent-circle-outline"
+
+    def __init__(self, coordinator, scope: str) -> None:
+        super().__init__(coordinator, scope, "eeg_share", "eegShare")
+
+    @property
+    def native_value(self) -> float | None:
+        share = (self._day() or {}).get("eegShare")
+        # Ohne Verbrauch liefert die API null: dann „unbekannt“, nicht 0.
+        return round(float(share) * 100, 2) if isinstance(share, (int, float)) else None
+
+
+class _ForecastEntity(GruenLichtEntity):
+    @property
+    def available(self) -> bool:
+        forecast = self.coordinator.forecast
+        return bool(forecast and forecast.valid())
+
+
+def _point(p: dict[str, Any]) -> dict[str, Any]:
+    return {
+        "start": p["_start"].isoformat(),
+        "surplus_kw": p.get("surplusKw"),
+        "production_kw": p.get("productionKw"),
+        "consumption_kw": p.get("consumptionKw"),
+    }
+
+
+class SurplusSensor(_ForecastEntity, SensorEntity):
+    """„EEG-Überschuss“: erwarteter Überschuss der ganzen EEG in der laufenden Viertelstunde."""
+
+    _attr_device_class = SensorDeviceClass.POWER
+    _attr_native_unit_of_measurement = UnitOfPower.KILO_WATT
+    _attr_suggested_display_precision = 1
+    # Die Vorschau bis übermorgen ist für die Datenbank zu groß und ändert sich laufend.
+    _unrecorded_attributes = frozenset({"forecast"})
+
+    def __init__(self, coordinator) -> None:
+        super().__init__(coordinator, "eeg_surplus")
+
+    @property
+    def native_value(self) -> float | None:
+        point = self.coordinator.forecast.current() if self.coordinator.forecast else None
+        value = (point or {}).get("surplusKw")
+        return float(value) if isinstance(value, (int, float)) else None
+
+    @property
+    def extra_state_attributes(self) -> dict[str, Any]:
+        forecast = self.coordinator.forecast
+        if forecast is None or not forecast.valid():
+            return {}
+        point = forecast.current() or {}
+        return {
+            "production_kw": point.get("productionKw"),
+            "consumption_kw": point.get("consumptionKw"),
+            "method": point.get("method"),
+            "source": point.get("source"),
+            "generated_at": (forecast.data or {}).get("generatedAt"),
+            "until": (forecast.data or {}).get("until"),
+            "forecast": [_point(p) for p in forecast.points()],
+        }
+
+
+class NextSurplusWindowSensor(_ForecastEntity, SensorEntity):
+    """„Nächstes Überschuss-Fenster“: Beginn des nächsten Fensters über der Schwelle (auch das laufende)."""
+
+    _attr_device_class = SensorDeviceClass.TIMESTAMP
+
+    def __init__(self, coordinator) -> None:
+        super().__init__(coordinator, "next_surplus_window")
+
+    def _window(self) -> dict[str, Any] | None:
+        forecast = self.coordinator.forecast
+        return forecast.next_window(threshold_kw(self.coordinator)) if forecast else None
+
+    @property
+    def native_value(self):
+        window = self._window()
+        return window["start"] if window else None
+
+    @property
+    def extra_state_attributes(self) -> dict[str, Any]:
+        window = self._window()
+        attrs: dict[str, Any] = {"threshold_kw": threshold_kw(self.coordinator)}
+        if window:
+            attrs.update(end=window["end"].isoformat(), expected_kw=window["expected_kw"])
+        return attrs

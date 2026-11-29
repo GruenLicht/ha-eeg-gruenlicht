@@ -21,3 +21,17 @@ def fast_poll():
         patch("custom_components.eeg_gruenlicht.statistics.REQUEST_PAUSE", 0),
     ):
         yield
+
+
+API = "https://api.eeg-gruenlicht.at/api"
+
+
+def mock_new_endpoints(aioclient_mock) -> None:
+    """Endpunkte ab 0.5.0 mit neutralen Antworten (nach dem Vertrag der API).
+
+    Wer eine andere Antwort braucht, registriert sie vorher: es gilt die erste passende.
+    """
+    aioclient_mock.get(f"{API}/energy/daily", json={"scope": "member", "unit": "kWh", "days": []})
+    aioclient_mock.get(f"{API}/eeg/surplus-forecast", status=404, json={"reason": "no_forecast"})
+    aioclient_mock.put(f"{API}/home-assistant/live-generation", json={"accepted": 0, "rejected": []})
+    aioclient_mock.delete(f"{API}/home-assistant/live-generation", status=204)

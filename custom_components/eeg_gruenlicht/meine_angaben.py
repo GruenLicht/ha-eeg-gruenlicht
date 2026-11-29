@@ -43,6 +43,7 @@ from .results import (
     FAILED,
     KIND_MEINE_ANGABEN,
     PARTIALLY_ACCEPTED,
+    PENDING,
     REASON_PROXY,
     REASON_UNREACHABLE,
     REJECTED,
@@ -112,7 +113,8 @@ def _result(response: dict[str, Any] | None) -> ReportResult:
     if response.get("blocked"):
         return ReportResult(REJECTED, reason=REASON_PROXY)
     if response.get("unreachable"):
-        return ReportResult(FAILED, reason=REASON_UNREACHABLE)
+        # Die API merkt sich die angekommenen Felder; die nächste Meldung trägt den Rest mit.
+        return ReportResult(PENDING, reason=REASON_UNREACHABLE)
     rejected = [
         str(r.get("field") if isinstance(r, dict) else r)
         for r in response.get("rejected") or []
@@ -120,6 +122,10 @@ def _result(response: dict[str, Any] | None) -> ReportResult:
     if rejected:
         return ReportResult(PARTIALLY_ACCEPTED, rejected=rejected)
     return ReportResult(ACCEPTED)
+
+
+# Nach einem Fehler oder „wird nachgereicht“ etwa eine Stunde später erneut melden.
+RETRY_SECONDS = 3600
 
 
 class MeineAngabenReporter:
@@ -132,6 +138,7 @@ class MeineAngabenReporter:
         self._store: Store[dict[str, Any]] = Store(hass, 1, f"{DOMAIN}.{entry.entry_id}.meine_angaben")
         self.reported_at: str | None = None
         self.result: ReportResult | None = None
+        self.retry_in: float | None = None  # Sekunden bis zum nächsten Versuch, wenn nötig
 
     async def async_load(self) -> dict[str, Any]:
         data = await self._store.async_load() or {}
@@ -143,7 +150,7 @@ class MeineAngabenReporter:
         """Ergebnis speichern; Meldung in Home Assistant nur bei neuem Ergebnis oder Inhalt."""
         self.result = result
         sig = signature(result, content)
-        if result.status != FAILED and sig != data.get("signature"):
+        if result.status not in (FAILED, PENDING) and sig != data.get("signature"):
             notify(self.hass, self.entry, KIND_MEINE_ANGABEN, result)
             data["signature"] = sig
         data["result"] = result.as_dict()
@@ -152,6 +159,7 @@ class MeineAngabenReporter:
 
     async def async_sync(self) -> None:
         data = await self.async_load()
+        self.retry_in = None
         if self.entry.options.get(OPT_MEINE_ANGABEN):
             fields = build_fields(self.hass, dict(self.entry.options))
             try:
@@ -163,10 +171,13 @@ class MeineAngabenReporter:
                 await self._async_record(data, ReportResult(REJECTED, reason=err.reason), fields)
                 return
             except GruenLichtError as err:
+                self.retry_in = getattr(err, "retry_after", None) or RETRY_SECONDS
                 await self._async_record(data, ReportResult(FAILED, reason=str(err)), fields)
                 raise
             self.reported_at = dt_util.utcnow().isoformat()
             result = _result(response)
+            if result.status == PENDING:
+                self.retry_in = RETRY_SECONDS
             await self._async_record(data, result, fields)
             _LOGGER.info(
                 "Meine Angaben: %d Felder bekannt, %s neu gemeldet",

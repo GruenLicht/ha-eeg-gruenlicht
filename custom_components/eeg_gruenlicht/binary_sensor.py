@@ -12,12 +12,17 @@ from homeassistant.core import HomeAssistant
 from homeassistant.helpers.entity_platform import AddEntitiesCallback
 
 from .entity import GruenLichtEntity
+from .sensor import threshold_kw
 
 
 async def async_setup_entry(
     hass: HomeAssistant, entry: ConfigEntry, async_add_entities: AddEntitiesCallback
 ) -> None:
-    async_add_entities([ConnectionSensor(entry.runtime_data)])
+    coordinator = entry.runtime_data
+    entities: list[BinarySensorEntity] = [ConnectionSensor(coordinator)]
+    if coordinator.forecast is not None:
+        entities.append(SurplusNowSensor(coordinator))
+    async_add_entities(entities)
 
 
 class ConnectionSensor(GruenLichtEntity, BinarySensorEntity):
@@ -37,3 +42,32 @@ class ConnectionSensor(GruenLichtEntity, BinarySensorEntity):
     @property
     def is_on(self) -> bool:
         return self.coordinator.last_update_success
+
+
+class SurplusNowSensor(GruenLichtEntity, BinarySensorEntity):
+    """„EEG-Überschuss jetzt“: an, wenn der erwartete Überschuss der EEG die Schwelle erreicht."""
+
+    _attr_icon = "mdi:solar-power-variant"
+
+    def __init__(self, coordinator) -> None:
+        super().__init__(coordinator, "eeg_surplus_now")
+
+    def _surplus(self) -> float | None:
+        forecast = self.coordinator.forecast
+        point = forecast.current() if forecast else None
+        value = (point or {}).get("surplusKw")
+        return float(value) if isinstance(value, (int, float)) else None
+
+    @property
+    def available(self) -> bool:
+        forecast = self.coordinator.forecast
+        return bool(forecast and forecast.valid() and self._surplus() is not None)
+
+    @property
+    def is_on(self) -> bool:
+        surplus = self._surplus()
+        return surplus is not None and surplus >= threshold_kw(self.coordinator)
+
+    @property
+    def extra_state_attributes(self) -> dict:
+        return {"threshold_kw": threshold_kw(self.coordinator), "surplus_kw": self._surplus()}

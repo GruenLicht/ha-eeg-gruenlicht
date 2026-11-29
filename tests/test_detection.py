@@ -96,13 +96,15 @@ async def test_daikin_onecta_heat_pump_and_air_conditioner(hass: HomeAssistant) 
     found = {d.type: d for d in detect_devices(hass)}
     assert set(found) == {"heat_pump", "air_conditioner"}
 
-    # Die Klimaanlage erscheint nur lokal; gesendet wird sie (noch) nicht,
-    # und sie macht keine Wärmepumpe in „Meine Angaben“.
+    # Die Klimaanlage geht ins Haushaltsprofil, macht aber keine Wärmepumpe in „Meine Angaben“.
     only_split = {"devices": [split.id]}
-    assert build_payload(hass, only_split)["devices"] == []
+    assert build_payload(hass, only_split)["devices"] == [
+        {"type": "air_conditioner", "manufacturer": "Daikin", "model": "dx4",
+         "integration": "daikin_onecta", "attributes": {}},
+    ]
     assert build_fields(hass, only_split) == {}
     both = {"devices": [found["heat_pump"].key, split.id]}
-    assert [d["type"] for d in build_payload(hass, both)["devices"]] == ["heat_pump"]
+    assert [d["type"] for d in build_payload(hass, both)["devices"]] == ["heat_pump", "air_conditioner"]
 
 
 async def test_new_integrations(hass: HomeAssistant) -> None:
@@ -184,5 +186,6 @@ async def test_summary_in_german_with_missing_numbers(hass: HomeAssistant) -> No
     assert "- Wärmepumpe: ja" in text
     assert "⚠ Wärmepumpe ohne Leistung: In „Meine Angaben“ steht nur „ja“." in text
     assert "**für die EEG-Verwaltung**" in text
-    assert "Klimaanlage: Daikin dx4: erkannt, wird derzeit nicht übertragen" in text
+    assert "  - Klimaanlage: Daikin dx4" in text
+    assert "nicht übertragen" not in text
     assert "**nur Empfang**" in text

@@ -30,6 +30,8 @@ from homeassistant.helpers.selector import (
     SelectSelector,
     SelectSelectorConfig,
     SelectSelectorMode,
+    EntitySelector,
+    EntitySelectorConfig,
     TextSelector,
     TextSelectorConfig,
 )
@@ -48,6 +50,7 @@ from .profile import (
     OPT_BATTERY_KWH,
     OPT_BUYER,
     OPT_CONSENT_AT,
+    OPT_CONSENT_PURPOSE,
     OPT_DEVICES,
     OPT_FEED_IN_PRODUCT,
     OPT_FEED_IN_TARIFF,
@@ -67,13 +70,27 @@ from .profile import (
     TARIFF_TYPES,
     TYPES_NOT_SENT,
     DEVICE_TYPES,
+    consent_purpose,
     detect_devices,
+)
+from .live import (
+    KWP_RANGE,
+    POWER_UNITS,
+    OPT_LIVE,
+    OPT_LIVE_CONSENT,
+    OPT_LIVE_CONSENT_AT,
+    OPT_LIVE_KWP,
+    OPT_LIVE_SENSOR,
+    suggest_power_sensor,
 )
 from .summary import build_summary, device_label, language
 from .const import (
     CONF_BASE_URL,
     CONF_CODE,
+    CONF_FORECAST,
     CONF_IMPORT_ENERGY,
+    CONF_SURPLUS_THRESHOLD,
+    DEFAULT_SURPLUS_THRESHOLD,
     CONF_MEMBER_ID,
     CONF_PRIVATE_KEY,
     CONF_SESSION_TOKEN,
@@ -296,6 +313,15 @@ def _products(items: list[dict[str, Any]] | None, company: str | None) -> list[s
     return _names(found.get("products")) if found else []
 
 
+def _free_text(items: list[dict[str, Any]] | None, company: str | None, product: str | None) -> bool:
+    """Steht das gewählte Produkt im Katalog als „anderer Tarif“ (freeText)?"""
+    found = _company(items, company)
+    for prod in (found or {}).get("products") or []:
+        if product and str(prod.get("name", "")).casefold() == product.casefold():
+            return bool(prod.get("freeText"))
+    return False
+
+
 def _catalog_tariff(items: list[dict[str, Any]] | None, company: str | None, product: str | None) -> str | None:
     """Tarifart aus dem Katalog, wenn das Produkt dort eingeordnet ist."""
     found = _company(items, company)
@@ -336,6 +362,8 @@ class GruenLichtOptionsFlow(OptionsFlow):
             steps.append("devices")
         if opts.get(OPT_REPORT):
             steps += ["supply", "feed_in", "notes"]
+        if opts.get(OPT_LIVE):
+            steps.append("live_generation")
         steps.append("summary")
         return steps
 
@@ -378,8 +406,17 @@ class GruenLichtOptionsFlow(OptionsFlow):
             data_schema=vol.Schema(
                 {
                     vol.Required(CONF_IMPORT_ENERGY, default=opts.get(CONF_IMPORT_ENERGY, True)): bool,
+                    vol.Required(CONF_FORECAST, default=bool(opts.get(CONF_FORECAST, True))): bool,
+                    vol.Optional(
+                        CONF_SURPLUS_THRESHOLD,
+                        default=float(opts.get(CONF_SURPLUS_THRESHOLD) or DEFAULT_SURPLUS_THRESHOLD),
+                    ): NumberSelector(
+                        NumberSelectorConfig(min=0.1, max=1000, step=0.1, unit_of_measurement="kW",
+                                             mode=NumberSelectorMode.BOX)
+                    ),
                     vol.Required(OPT_REPORT, default=bool(opts.get(OPT_REPORT, False))): bool,
                     vol.Required(OPT_MEINE_ANGABEN, default=bool(opts.get(OPT_MEINE_ANGABEN, False))): bool,
+                    vol.Required(OPT_LIVE, default=bool(opts.get(OPT_LIVE, False))): bool,
                 }
             ),
             description_placeholders={"purpose": PURPOSE, "recipients": RECIPIENTS},
@@ -481,6 +518,8 @@ class GruenLichtOptionsFlow(OptionsFlow):
     ) -> ConfigFlowResult:
         if user_input is not None:
             self._data[OPT_SUPPLY_PRODUCT] = user_input.get(OPT_SUPPLY_PRODUCT)
+            if _free_text((self._catalog or {}).get("suppliers"), self._opts.get(OPT_SUPPLIER), self._data[OPT_SUPPLY_PRODUCT]):
+                return await self.async_step_supply_product_text()
             self._fill_tariff(OPT_SUPPLY_TARIFF, "suppliers", OPT_SUPPLIER, OPT_SUPPLY_PRODUCT)
             return await self._async_next("supply")
         catalog = await self._async_catalog()
@@ -520,6 +559,8 @@ class GruenLichtOptionsFlow(OptionsFlow):
     ) -> ConfigFlowResult:
         if user_input is not None:
             self._data[OPT_FEED_IN_PRODUCT] = user_input.get(OPT_FEED_IN_PRODUCT)
+            if _free_text((self._catalog or {}).get("feedInBuyers"), self._opts.get(OPT_BUYER), self._data[OPT_FEED_IN_PRODUCT]):
+                return await self.async_step_feed_in_product_text()
             self._fill_tariff(OPT_FEED_IN_TARIFF, "feedInBuyers", OPT_BUYER, OPT_FEED_IN_PRODUCT)
             return await self._async_next("feed_in")
         catalog = await self._async_catalog()
@@ -531,6 +572,32 @@ class GruenLichtOptionsFlow(OptionsFlow):
                     vol.Optional(OPT_FEED_IN_PRODUCT, description=_suggested(self.config_entry.options.get(OPT_FEED_IN_PRODUCT))): self._company_selector(products),
                 }
             ),
+            description_placeholders={"company": str(self._opts.get(OPT_BUYER))},
+        )
+
+    async def async_step_supply_product_text(
+        self, user_input: dict[str, Any] | None = None
+    ) -> ConfigFlowResult:
+        """„anderer Tarif“: den Produktnamen frei eintragen."""
+        if user_input is not None:
+            self._data[OPT_SUPPLY_PRODUCT] = (user_input.get(OPT_SUPPLY_PRODUCT) or "").strip() or None
+            return await self._async_next("supply")
+        return self.async_show_form(
+            step_id="supply_product_text",
+            data_schema=vol.Schema({vol.Optional(OPT_SUPPLY_PRODUCT): TextSelector()}),
+            description_placeholders={"company": str(self._opts.get(OPT_SUPPLIER))},
+        )
+
+    async def async_step_feed_in_product_text(
+        self, user_input: dict[str, Any] | None = None
+    ) -> ConfigFlowResult:
+        """„anderer Tarif“ bei der Einspeisung: den Produktnamen frei eintragen."""
+        if user_input is not None:
+            self._data[OPT_FEED_IN_PRODUCT] = (user_input.get(OPT_FEED_IN_PRODUCT) or "").strip() or None
+            return await self._async_next("feed_in")
+        return self.async_show_form(
+            step_id="feed_in_product_text",
+            data_schema=vol.Schema({vol.Optional(OPT_FEED_IN_PRODUCT): TextSelector()}),
             description_placeholders={"company": str(self._opts.get(OPT_BUYER))},
         )
 
@@ -561,7 +628,56 @@ class GruenLichtOptionsFlow(OptionsFlow):
             ),
         )
 
-    # --- Schritt 4: Zusammenfassung ------------------------------------------------
+    # --- Schritt 4: Live-Erzeugung teilen (Ziel „EEG-Prognose“) ---------------------
+
+    async def async_step_live_generation(
+        self, user_input: dict[str, Any] | None = None
+    ) -> ConfigFlowResult:
+        errors: dict[str, str] = {}
+        if user_input is not None:
+            state = self.hass.states.get(user_input.get(OPT_LIVE_SENSOR) or "")
+            if state is None or state.attributes.get("unit_of_measurement") not in POWER_UNITS:
+                errors[OPT_LIVE_SENSOR] = "not_power_sensor"
+            elif state.attributes.get("state_class") != "measurement":
+                # Ohne state_class führt Home Assistant keine 5-Minuten-Statistik.
+                errors[OPT_LIVE_SENSOR] = "no_statistics"
+            elif not user_input.get(OPT_LIVE_CONSENT):
+                errors["base"] = "consent_required"
+            else:
+                self._data.update(
+                    {
+                        OPT_LIVE_SENSOR: user_input[OPT_LIVE_SENSOR],
+                        OPT_LIVE_KWP: round(float(user_input[OPT_LIVE_KWP]), 2),
+                        OPT_LIVE_CONSENT: True,
+                    }
+                )
+                return await self._async_next("live_generation")
+        opts = self._opts
+        previous = self.config_entry.options
+        sensor = opts.get(OPT_LIVE_SENSOR) or suggest_power_sensor(self.hass, opts)
+        kwp = opts.get(OPT_LIVE_KWP) or opts.get(OPT_PV_KWP)
+        low, high = KWP_RANGE
+        return self.async_show_form(
+            step_id="live_generation",
+            data_schema=vol.Schema(
+                {
+                    vol.Required(OPT_LIVE_SENSOR, description=_suggested(sensor)): EntitySelector(
+                        EntitySelectorConfig(domain="sensor", device_class="power")
+                    ),
+                    vol.Required(OPT_LIVE_KWP, description=_suggested(kwp)): NumberSelector(
+                        NumberSelectorConfig(min=low, max=high, step=0.1, unit_of_measurement="kWp",
+                                             mode=NumberSelectorMode.BOX)
+                    ),
+                    vol.Required(
+                        OPT_LIVE_CONSENT,
+                        default=bool(previous.get(OPT_LIVE) and previous.get(OPT_LIVE_CONSENT_AT)),
+                    ): bool,
+                }
+            ),
+            errors=errors,
+        )
+
+    # --- Schritt 5: Zusammenfassung ------------------------------------------------
 
     async def async_step_summary(
         self, user_input: dict[str, Any] | None = None
@@ -580,10 +696,25 @@ class GruenLichtOptionsFlow(OptionsFlow):
 
     def _finish(self) -> ConfigFlowResult:
         data = self._opts
+        previous = self.config_entry.options
+        now = dt_util.utcnow().isoformat()
         if data.get(OPT_REPORT):
-            # Zeitpunkt der Einwilligung: beim ersten Einschalten, danach unverändert.
-            if not self.config_entry.options.get(OPT_REPORT) or not data.get(OPT_CONSENT_AT):
-                data[OPT_CONSENT_AT] = dt_util.utcnow().isoformat()
+            # Einwilligung beim ersten Einschalten; neu, wenn sich der Zweck geändert hat
+            # (das Mitglied hat den erweiterten Zweck im Dialog gesehen und bestätigt).
+            if (
+                not previous.get(OPT_REPORT)
+                or not data.get(OPT_CONSENT_AT)
+                or consent_purpose(dict(previous)) != PURPOSE
+            ):
+                data[OPT_CONSENT_AT] = now
+            data[OPT_CONSENT_PURPOSE] = PURPOSE
         else:
             data[OPT_CONSENT_AT] = None
+            data[OPT_CONSENT_PURPOSE] = None
+        if data.get(OPT_LIVE):
+            if not previous.get(OPT_LIVE) or not data.get(OPT_LIVE_CONSENT_AT):
+                data[OPT_LIVE_CONSENT_AT] = now
+        else:
+            data[OPT_LIVE_CONSENT_AT] = None
+            data[OPT_LIVE_CONSENT] = False
         return self.async_create_entry(data=data)

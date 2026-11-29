@@ -3,6 +3,7 @@
 from homeassistant.core import HomeAssistant
 from pytest_homeassistant_custom_component.common import MockConfigEntry
 
+from .conftest import mock_new_endpoints
 from custom_components.eeg_gruenlicht.api import DeviceKey
 from custom_components.eeg_gruenlicht.const import DOMAIN, VERSION
 from custom_components.eeg_gruenlicht.meine_angaben import build_fields
@@ -54,6 +55,7 @@ async def test_fields_never_report_no_and_drop_out_of_range(hass: HomeAssistant)
 async def _setup(hass: HomeAssistant, aioclient_mock) -> MockConfigEntry:
     aioclient_mock.get(f"{BASE}/me", json=MEMBER)
     aioclient_mock.get(f"{BASE}/energy", json={"buckets": [], "coverage": {}})
+    mock_new_endpoints(aioclient_mock)
     aioclient_mock.get(f"{BASE}/contract-catalog", json=CATALOG)
     aioclient_mock.put(f"{BASE}/home-profile", status=204)
     aioclient_mock.put(f"{BASE}/home-assistant/status", status=204)
@@ -88,6 +90,8 @@ async def test_status_reported_on_setup(hass: HomeAssistant, aioclient_mock) -> 
         "importEnergy": True,
         "reportProfile": False,
         "meineAngaben": False,
+        "liveGeneration": False,
+        "forecast": True,
         "controllable": False,
     }
     assert _calls(aioclient_mock, "PUT", "/meine-angaben") == []

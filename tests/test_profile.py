@@ -5,6 +5,7 @@ from homeassistant.data_entry_flow import FlowResultType
 from homeassistant.helpers import device_registry as dr, entity_registry as er
 from pytest_homeassistant_custom_component.common import MockConfigEntry
 
+from .conftest import mock_new_endpoints
 from custom_components.eeg_gruenlicht.api import DeviceKey
 from custom_components.eeg_gruenlicht.const import DOMAIN
 from custom_components.eeg_gruenlicht.profile import detect_devices
@@ -66,6 +67,7 @@ async def test_detect_devices(hass: HomeAssistant) -> None:
 async def _setup(hass: HomeAssistant, aioclient_mock) -> MockConfigEntry:
     aioclient_mock.get(f"{BASE}/me", json=MEMBER)
     aioclient_mock.get(f"{BASE}/energy", json={"buckets": [], "coverage": {}})
+    mock_new_endpoints(aioclient_mock)
     aioclient_mock.get(f"{BASE}/contract-catalog", json=CATALOG)
     aioclient_mock.put(f"{BASE}/home-profile", status=204)
     aioclient_mock.delete(f"{BASE}/home-profile", status=204)
@@ -146,7 +148,8 @@ async def test_options_flow_reports_and_withdraws(hass: HomeAssistant, aioclient
     puts = _calls(aioclient_mock, "PUT")
     assert len(puts) == 1
     body = puts[0][2]
-    assert body["purpose"] == "individuellere Angebote der EEG"
+    assert body["purpose"] == "individuellere Angebote und Gestaltung der EEG-Tarife"
+    assert entry.options["profile_consent_purpose"] == body["purpose"]
     assert body["consentAt"]
     types = {d["type"]: d for d in body["devices"]}
     assert set(types) == {"inverter", "battery", "meter", "heat_pump", "electric_vehicle"}
