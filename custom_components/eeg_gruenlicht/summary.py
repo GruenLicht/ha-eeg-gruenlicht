@@ -13,7 +13,7 @@ from typing import Any
 from homeassistant.core import HomeAssistant
 
 from .const import CONF_FORECAST, CONF_IMPORT_ENERGY
-from .grid import OPT_GRID, OPT_GRID_EXPORT, OPT_GRID_IMPORT, OPT_GRID_SIGNED, grid_available
+from .grid import OPT_GRID, OPT_GRID_EXPORT, OPT_GRID_IMPORT, grid_available, sensor_ids
 from .live import OPT_LIVE, OPT_LIVE_KWP, OPT_LIVE_SENSOR
 from .meine_angaben import build_fields
 from .profile import (
@@ -90,10 +90,9 @@ _T = {
         "live_on": "Live-Erzeugung: je Viertelstunde der Mittelwert der Leistung aus „{sensor}“, dazu {kwp} kWp und der Zeitpunkt deiner Einwilligung. Kein Verbrauch, keine Werte von vor deiner Einwilligung.",
         "live_end": "Die Freigabe endet. Die EEG löscht die übermittelten Werte.",
         "live_off": "Live-Erzeugung: aus",
-        "grid_on": "Live-Netzbezug: je Viertelstunde der Mittelwert des Netzbezugs aus „{imp}“{exp}, dazu der Zeitpunkt deiner Einwilligung. Keine Werte von vor deiner Einwilligung.",
-        "grid_export": " und der Netzeinspeisung aus „{exp}“",
-        "grid_signed": " und der Netzeinspeisung aus den negativen Werten desselben Sensors",
-        "grid_end": "Die Freigabe „Live-Netzbezug teilen“ endet.",
+        "grid_on": "Live-Netzbezug: je Viertelstunde der Netzbezug aus {imp}{exp} in kW, getrennt und nicht saldiert, dazu der Zeitpunkt deiner Einwilligung. Keine Werte von vor deiner Einwilligung.",
+        "grid_export": " und die Netzeinspeisung aus {exp}",
+        "grid_end": "Die Freigabe „Live-Netzbezug teilen“ endet. Die EEG löscht die übermittelten Werte.",
         "grid_off": "Live-Netzbezug: aus",
         "purpose_new": "Der Zweck des Haushaltsprofils ist erweitert: {purpose}. Mit **Submit** willigst du in den erweiterten Zweck ein.",
         "save": "Mit **Submit** speicherst du die Freigaben.",
@@ -122,10 +121,9 @@ _T = {
         "live_on": "Live generation: per quarter hour the average power of “{sensor}”, plus {kwp} kWp and the time of your consent. No consumption, no values from before your consent.",
         "live_end": "The consent ends. The energy community deletes the transmitted values.",
         "live_off": "Live generation: off",
-        "grid_on": "Live grid import: per quarter hour the average grid import of “{imp}”{exp}, plus the time of your consent. No values from before your consent.",
-        "grid_export": " and the grid export of “{exp}”",
-        "grid_signed": " and the grid export from the negative values of the same sensor",
-        "grid_end": "The consent “Share live grid import” ends.",
+        "grid_on": "Live grid import: per quarter hour the grid import from {imp}{exp} in kW, separately and not netted, plus the time of your consent. No values from before your consent.",
+        "grid_export": " and the grid export from {exp}",
+        "grid_end": "The consent “Share live grid import” ends. The energy community deletes the transmitted values.",
         "grid_off": "Live grid import: off",
         "purpose_new": "The purpose of the household profile has been extended: {purpose}. Select **Submit** to consent to the extended purpose.",
         "save": "Select **Submit** to save the consents.",
@@ -214,6 +212,14 @@ def _name(hass: HomeAssistant, entity_id: str | None) -> str:
     return state.name if state else (entity_id or "")
 
 
+def entity_names(hass: HomeAssistant, entity_ids: list[str], lang: str) -> str:
+    """„A“, „B“ und „C“ bzw. “A”, “B” and “C”."""
+    quoted = [f"„{_name(hass, e)}“" if lang == "de" else f"“{_name(hass, e)}”" for e in entity_ids]
+    if len(quoted) <= 1:
+        return "".join(quoted)
+    return ", ".join(quoted[:-1]) + (" und " if lang == "de" else " and ") + quoted[-1]
+
+
 def _live(hass: HomeAssistant, options: dict[str, Any], previous: dict[str, Any], lang: str) -> list[str]:
     t = _T[lang]
     lines: list[str] = []
@@ -228,12 +234,9 @@ def _live(hass: HomeAssistant, options: dict[str, Any], previous: dict[str, Any]
         elif grid_available():
             lines.append(t["grid_off"])
     else:
-        export = options.get(OPT_GRID_EXPORT)
-        if options.get(OPT_GRID_SIGNED):
-            exp = t["grid_signed"]
-        else:
-            exp = t["grid_export"].format(exp=_name(hass, export)) if export else ""
-        lines.append(t["grid_on"].format(imp=_name(hass, options.get(OPT_GRID_IMPORT)), exp=exp))
+        exports = sensor_ids(options.get(OPT_GRID_EXPORT))
+        exp = t["grid_export"].format(exp=entity_names(hass, exports, lang)) if exports else ""
+        lines.append(t["grid_on"].format(imp=entity_names(hass, sensor_ids(options.get(OPT_GRID_IMPORT)), lang), exp=exp))
     return lines
 
 

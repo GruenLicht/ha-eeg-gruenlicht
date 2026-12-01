@@ -294,8 +294,8 @@ class QuarterSharingReporter:
             _LOGGER.warning("%s: von der EEG abgelehnt (%s)", self.label, err.reason)
             return
         except GruenLichtError as err:
-            if sent_until > start:
-                self.data["cursor"] = sent_until.isoformat()
+            # Ab hier nachreichen; zählt auch für die Anzeige „buffered_quarters“.
+            self.data["cursor"] = sent_until.isoformat()
             await self._async_set(ReportResult(LIVE_BUFFERING, reason=str(err)))
             _LOGGER.debug("%s: EEG nicht erreichbar, wird nachgereicht: %s", self.label, err)
             return

@@ -87,7 +87,8 @@ async def test_buffer_after_outage_and_rejected_intervals(hass: HomeAssistant, a
     with patch(MEANS, return_value=quarters("2030-12-01T10:00:00")), patch(NOTIFY) as notify:
         await _live(entry).async_sync(now=utc("2030-12-01T10:18:00"))
     assert _live(entry).result.status == "buffering"
-    assert _live(entry).data.get("cursor") is None
+    assert _live(entry).data.get("cursor") == "2030-12-01T10:00:00+00:00"  # ab hier nachreichen
+    assert _live(entry).buffered_quarters(now=utc("2030-12-01T10:18:00")) == 1
     notify.assert_not_called()
 
     aioclient_mock.clear_requests()

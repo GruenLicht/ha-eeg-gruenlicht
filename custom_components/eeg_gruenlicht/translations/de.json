@@ -188,7 +188,7 @@
           "report_profile": "Geht an die EEG-Verwaltung, nicht in „Meine Angaben“.",
           "meine_angaben": "Nur mit dieser Freigabe erscheinen die Geräte in „Meine Angaben“.",
           "live_generation": "In einem eigenen Schritt wählst du den Sensor und willigst ein. Standardmäßig aus.",
-          "grid_sharing": "In einem eigenen Schritt wählst du die Sensoren und willigst ein. Standardmäßig aus."
+          "grid_sharing": "In einem eigenen Schritt siehst du die Zähler aus deinem Energie-Dashboard und willigst ein. Standardmäßig aus."
         }
       },
       "devices": {
@@ -286,17 +286,9 @@
       },
       "grid_sharing": {
         "title": "Live-Netzbezug teilen",
-        "description": "Wähle die Sensoren an deinem Netzanschluss (Smart Meter oder Zähler): Netzbezug ist, was du aus dem Netz beziehst, nachdem deine eigene Anlage schon einen Teil deines Hausverbrauchs gedeckt hat – nimm also nicht den Hausverbrauch. Geeignet sind Leistungssensoren (W, kW) oder Energiezähler (kWh) mit Statistik in Home Assistant.\n\nJe abgeschlossener Viertelstunde sendet Home Assistant den Mittelwert in kW und den Zeitpunkt deiner Einwilligung. Sonst nichts, auch keine Werte von vor deiner Einwilligung. Zweck: Die EEG kennt den Verbrauch damit früher als über die Zählerwerte des Netzbetreibers und kann ihre Vorschau verbessern. Mehr dazu in der [Datenschutzerklärung der EEG](https://eeg-gruenlicht.at/datenschutz).",
+        "description": "Home Assistant nimmt die Netz-Zähler aus deinem Energie-Dashboard. Sie messen am Netzanschluss, also nicht deinen Hausverbrauch:\n\n- Netzbezug: {imports}\n- Netzeinspeisung: {exports}\n\nJe abgeschlossener Viertelstunde sendet Home Assistant die bezogene und die eingespeiste Energie, umgerechnet in kW, getrennt und nicht saldiert, dazu den Zeitpunkt deiner Einwilligung. Sonst nichts, auch keine Werte von vor deiner Einwilligung.\n\nZweck: Die EEG kann ihren aktuellen Verbrauch und Überschuss besser schätzen und vorhersagen, weil die Zählerwerte des Netzbetreibers erst nach Tagen eintreffen; dazu vergleicht sie deine Werte mit den später gelieferten Zählerwerten. In der Mitgliederverwaltung sieht niemand deine einzelnen Werte, dort steht nur, ob die Freigabe eingeschaltet ist. Schaltest du die Freigabe ab oder entfernst du die Integration, löscht die EEG die Werte. Wie lange sie sie sonst aufbewahrt, steht in der [Datenschutzerklärung der EEG](https://eeg-gruenlicht.at/datenschutz).",
         "data": {
-          "grid_import_sensor": "Netzbezug am Netzanschluss",
-          "grid_export_sensor": "Netzeinspeisung am Netzanschluss (wenn vorhanden)",
-          "grid_consent": "Ich willige ein, dass Home Assistant diese Werte an die EEG sendet.",
-          "grid_signed": "Dieser Sensor zeigt die Einspeisung als negativen Wert"
-        },
-        "data_description": {
-          "grid_import_sensor": "Vorgeschlagen aus deinem Energie-Dashboard, wenn dort hinterlegt.",
-          "grid_export_sensor": "Leer lassen, wenn du nichts einspeist.",
-          "grid_signed": "Für Smart Meter mit nur einem Leistungssensor: Bezug positiv, Einspeisung negativ. Dann bleibt das Feld für die Netzeinspeisung leer."
+          "grid_consent": "Ich willige ein, dass Home Assistant diese Werte an die EEG sendet."
         }
       },
       "summary": {
@@ -308,10 +300,7 @@
       "consent_required": "Ohne deine Einwilligung sendet Home Assistant nichts. Setze den Haken oder schalte die Freigabe im ersten Schritt ab.",
       "not_power_sensor": "Wähle einen Sensor mit einer Leistung in W, kW oder MW.",
       "no_statistics": "Dieser Sensor hat keine Statistik in Home Assistant (state_class „measurement“). Ohne sie gibt es keine 5-Minuten-Werte; wähle einen anderen Sensor.",
-      "not_energy_sensor": "Wähle einen Sensor mit Leistung (W, kW, MW) oder Energie (Wh, kWh, MWh).",
-      "same_sensor": "Netzbezug und Netzeinspeisung brauchen je einen eigenen Sensor.",
-      "signed_needs_power": "Für einen Sensor mit beiden Richtungen brauchst du einen Leistungssensor (W, kW), keinen Energiezähler.",
-      "signed_with_export": "Zeigt der Sensor die Einspeisung negativ, bleibt das Feld für die Netzeinspeisung leer."
+      "no_grid_meters": "Für den Live-Netzbezug braucht Home Assistant im Energie-Dashboard einen Netz-Zähler für den Netzbezug (fortlaufend, in kWh); richte ihn unter Einstellungen → Dashboards → Energie ein."
     }
   },
   "selector": {

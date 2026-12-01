@@ -1,13 +1,14 @@
 """Freigabe „Live-Netzbezug teilen“ (Ziel „EEG-Prognose“).
 
-Je abgeschlossener Viertelstunde der Mittelwert des Netzbezugs und, wenn ein
-Sensor dafür gewählt ist, der Netzeinspeisung, gemessen am Netzanschluss, in kW
-mit drei Nachkommastellen, ab dem Zeitpunkt der Einwilligung. Grundlage sind
-Leistungssensoren (W, kW, MW) oder Energiezähler (Wh, kWh, MWh) mit Statistik.
-Puffer, Sendezeitpunkt und Umgang mit Antworten: siehe sharing.py.
+Je abgeschlossener Viertelstunde der Netzbezug und, wenn Home Assistant sie misst,
+die Netzeinspeisung am Netzanschluss in kW (Energie der Viertelstunde in kWh mal 4,
+drei Nachkommastellen), ab dem Zeitpunkt der Einwilligung. Bezug und Einspeisung
+werden getrennt gemeldet, wie die Register des Stromzählers, nicht saldiert.
+Grundlage sind nur die Netz-Zähler des Energie-Dashboards (fortlaufende Zähler in
+Wh, kWh oder MWh); hat ein Netzanschluss mehrere Zähler je Richtung (etwa Hoch- und
+Niedertarif), zählen sie zusammen.
 
-Wie die Werte an die GrünLicht-API gehen (Pfad, Felder, Feld in der
-Statusmeldung), legt deren Vertrag fest. Das steht nur in GridTransport.
+Puffer, Sendezeitpunkt und Umgang mit Antworten: siehe sharing.py.
 """
 
 from __future__ import annotations
@@ -20,66 +21,67 @@ from homeassistant.core import HomeAssistant
 
 from .api import GruenLichtClient
 from .results import KIND_GRID
-from .sharing import QuarterSharingReporter, parse_time, zulu
+from .sharing import ENERGY_UNITS, QuarterSharingReporter, parse_time, sensor_problem, zulu
 
 _LOGGER = logging.getLogger(__name__)
 
 OPT_GRID = "grid_sharing"
-OPT_GRID_IMPORT = "grid_import_sensor"
-OPT_GRID_EXPORT = "grid_export_sensor"
+OPT_GRID_IMPORT = "grid_import_sensor"  # Liste der Zähler für den Netzbezug, beim Einwilligen festgehalten
+OPT_GRID_EXPORT = "grid_export_sensor"  # Liste der Zähler für die Netzeinspeisung (darf leer sein)
 OPT_GRID_CONSENT = "grid_consent"
 OPT_GRID_CONSENT_AT = "grid_consent_at"
-OPT_GRID_SIGNED = "grid_signed"  # ein Leistungssensor: Bezug positiv, Einspeisung negativ
+
+GRID_PATH = "/home-assistant/live-grid"
+
+
+def sensor_ids(value: Any) -> list[str]:
+    """Gespeicherte Zähler als Liste (Vorabversionen speicherten einen einzelnen Sensor)."""
+    if isinstance(value, str):
+        return [value] if value else []
+    return [v for v in (value or []) if isinstance(v, str) and v]
 
 
 def grid_configured(options: dict[str, Any]) -> bool:
-    return bool(options.get(OPT_GRID) and options.get(OPT_GRID_IMPORT) and options.get(OPT_GRID_CONSENT_AT))
+    return bool(options.get(OPT_GRID) and sensor_ids(options.get(OPT_GRID_IMPORT)) and options.get(OPT_GRID_CONSENT_AT))
 
 
 class GridTransport:
-    """Übertragung des Live-Netzbezugs an die GrünLicht-API.
+    """Übertragung an die GrünLicht-API: PUT bzw. DELETE /home-assistant/live-grid, Statusfeld „liveGrid“."""
 
-    Der Vertrag der API steht noch aus. Bis er hier eingetragen ist, gilt
-    `ready = False`: Das Plugin sendet nichts, beendet nichts und meldet die
-    Freigabe nicht in der Statusmeldung. Nach dem Vertrag zu füllen sind nur
-    `ready`, `status_field`, `put` und `delete`; die Antworten wertet
-    `GruenLichtClient.put_quarter_values` wie bei der Live-Erzeugung aus.
-
-    Ein Intervall kommt hier an als
-    {"start": "…Z", "import_kw": 1.234} und, wenn ein Sensor für die
-    Netzeinspeisung gewählt ist, zusätzlich "export_kw".
-    """
-
-    ready = False
-    status_field: str | None = None
+    ready = True
+    status_field: str | None = "liveGrid"
 
     async def put(self, client: GruenLichtClient, consent_at: str, intervals: list[dict[str, Any]]) -> dict[str, Any]:
-        raise NotImplementedError("Vertrag der API für den Live-Netzbezug fehlt noch")
+        return await client.put_quarter_values(GRID_PATH, {"consentAt": consent_at, "intervals": intervals})
 
     async def delete(self, client: GruenLichtClient) -> None:
-        raise NotImplementedError("Vertrag der API für den Live-Netzbezug fehlt noch")
+        await client.delete_quarter_values(GRID_PATH)
 
 
 TRANSPORT = GridTransport()
 
 # Absatz im ersten Schritt des Dialogs; nur solange die Übertragung möglich ist.
 INIT_PARAGRAPH = {
-    "de": "\n\n**Live-Netzbezug teilen** · EEG-Prognose: Je Viertelstunde der Mittelwert deines Netzbezugs und, "
-          "wenn vorhanden, deiner Netzeinspeisung, gemessen am Netzanschluss, damit die EEG den Verbrauch früher "
-          "kennt und ihre Vorschau verbessern kann. Eigene Freigabe, unabhängig von der Live-Erzeugung.",
-    "en": "\n\n**Share live grid import** · community forecast: Per quarter hour the average of your grid import "
-          "and, if present, your grid export, measured at the grid connection, so the community knows consumption "
-          "earlier and can improve its preview. A separate consent, independent of live generation.",
+    "de": "\n\n**Live-Netzbezug teilen** · EEG-Prognose: Je Viertelstunde, wie viel Strom du aus dem Netz bezogen "
+          "und, wenn Home Assistant das misst, eingespeist hast, aus den Netz-Zählern deines Energie-Dashboards. "
+          "Damit kann die EEG ihren aktuellen Verbrauch und Überschuss besser schätzen und vorhersagen, weil die "
+          "Zählerwerte des Netzbetreibers erst nach Tagen eintreffen. Eigene Freigabe, unabhängig von der "
+          "Live-Erzeugung.",
+    "en": "\n\n**Share live grid import** · community forecast: Per quarter hour how much electricity you drew from "
+          "and, if Home Assistant measures it, fed into the grid, from the grid meters of your energy dashboard. "
+          "This lets the community estimate and forecast its current consumption and surplus better, because the "
+          "grid operator's meter values only arrive days later. A separate consent, independent of live "
+          "generation.",
 }
 
 
 def grid_available() -> bool:
-    """Die Freigabe erscheint im Dialog erst, wenn die EEG die Werte annimmt."""
+    """Die Freigabe erscheint im Dialog nur, wenn die Übertragung eingebaut ist."""
     return bool(TRANSPORT.ready)
 
 
 class GridReporter(QuarterSharingReporter):
-    """Sendet die Viertelstunden-Mittelwerte am Netzanschluss bzw. beendet die Freigabe."""
+    """Sendet Netzbezug und Netzeinspeisung je Viertelstunde bzw. beendet die Freigabe."""
 
     store_name = "grid_sharing"
     kind = KIND_GRID
@@ -96,33 +98,31 @@ class GridReporter(QuarterSharingReporter):
         return options[OPT_GRID_CONSENT_AT]
 
     def roles(self, options: dict[str, Any]) -> dict[str, str]:
-        if options.get(OPT_GRID_SIGNED):
-            return {"import": options[OPT_GRID_IMPORT], "export": f"{options[OPT_GRID_IMPORT]} (negativ)"}
-        roles = {"import": options[OPT_GRID_IMPORT]}
-        if options.get(OPT_GRID_EXPORT):
-            roles["export"] = options[OPT_GRID_EXPORT]
+        roles = {"import": ",".join(sensor_ids(options.get(OPT_GRID_IMPORT)))}
+        if exports := sensor_ids(options.get(OPT_GRID_EXPORT)):
+            roles["export"] = ",".join(exports)
         return roles
 
     async def async_role_values(self, options: dict[str, Any], start: datetime,
                                 end: datetime) -> dict[str, dict[datetime, float | None]]:
-        if not options.get(OPT_GRID_SIGNED):
-            return await super().async_role_values(options, start, end)
-        # Ein Sensor für beide Richtungen: Bezug aus den positiven, Einspeisung aus den
-        # negativen 5-Minuten-Mittelwerten, je Viertelstunde gemittelt.
-        means = await self.async_quarter_means(options[OPT_GRID_IMPORT], start, end)
-
-        def part(values: list[float], sign: int) -> float | None:
-            return sum(max(0.0, sign * v) for v in values) / len(values) if len(values) >= 3 else None
-
-        return {
-            "import": {q: part(v, 1) for q, v in means.items()},
-            "export": {q: part(v, -1) for q, v in means.items()},
-        }
+        """Je Richtung die Summe aller Zähler; eine Viertelstunde zählt erst, wenn jeder Zähler sie vollständig hat."""
+        values: dict[str, dict[datetime, float | None]] = {}
+        for role, key in (("import", OPT_GRID_IMPORT), ("export", OPT_GRID_EXPORT)):
+            sensors = sensor_ids(options.get(key))
+            if not sensors:
+                continue
+            per_sensor = [await self._async_role_means(entity, start, end) for entity in sensors]
+            quarters = set().union(*per_sensor)
+            values[role] = {
+                q: (None if any(s.get(q) is None for s in per_sensor) else sum(s[q] for s in per_sensor))
+                for q in quarters
+            }
+        return values
 
     def interval(self, quarter: datetime, values: dict[str, float]) -> dict[str, Any]:
-        interval = {"start": zulu(quarter), "import_kw": values["import"]}
+        interval = {"start": zulu(quarter), "importKw": values["import"]}
         if "export" in values:
-            interval["export_kw"] = values["export"]
+            interval["exportKw"] = values["export"]
         return interval
 
     async def async_put(self, options: dict[str, Any], intervals: list[dict[str, Any]]) -> dict[str, Any]:
@@ -132,47 +132,40 @@ class GridReporter(QuarterSharingReporter):
         await self.transport.delete(self.client)
 
 
-def _sensor(hass: HomeAssistant, statistic_id: Any) -> str | None:
-    """Nur Sensoren dieses Home Assistant, keine externen Statistiken."""
-    if isinstance(statistic_id, str) and statistic_id.startswith("sensor.") and hass.states.get(statistic_id):
-        return statistic_id
-    return None
+def _meter(hass: HomeAssistant, statistic_id: Any) -> str | None:
+    """Nur fortlaufende Energiezähler dieses Home Assistant, keine externen Statistiken."""
+    if not isinstance(statistic_id, str) or not statistic_id.startswith("sensor."):
+        return None
+    state = hass.states.get(statistic_id)
+    if state is None or state.attributes.get("unit_of_measurement") not in ENERGY_UNITS:
+        return None
+    if sensor_problem(hass, statistic_id, allow_energy=True):
+        return None
+    return statistic_id
 
 
-async def async_suggest_grid_sensors(hass: HomeAssistant) -> tuple[str | None, str | None, bool]:
-    """Netzbezug und Netzeinspeisung aus der Konfiguration des Energie-Dashboards vorschlagen.
+async def async_grid_meters(hass: HomeAssistant) -> tuple[list[str], list[str]]:
+    """Die Netz-Zähler des Energie-Dashboards: (Netzbezug, Netzeinspeisung).
 
-    Bevorzugt zwei Leistungssensoren (je Richtung), dann die Energiezähler, zuletzt
-    einen Leistungssensor für beide Richtungen (Bezug positiv). Der dritte Wert sagt,
-    ob es dieser eine Sensor mit Vorzeichen ist.
+    Bis Home Assistant 2026.10 stehen sie in den Listen „flow_from“ und „flow_to“
+    einer Netzquelle, ab 2026.11 direkt an jeder Netzquelle (je Netzanschluss eine).
     """
     try:
         from homeassistant.components.energy.data import async_get_manager
 
         prefs = (await async_get_manager(hass)).data or {}
     except Exception:  # noqa: BLE001 - Energie-Dashboard nicht eingerichtet oder anders aufgebaut
-        _LOGGER.debug("Energie-Dashboard nicht lesbar, kein Vorschlag für den Netzbezug")
-        return None, None, False
-    signed: str | None = None
+        _LOGGER.debug("Energie-Dashboard nicht lesbar, keine Netz-Zähler")
+        return [], []
+    imports: list[str] = []
+    exports: list[str] = []
     for source in prefs.get("energy_sources") or []:
         if source.get("type") != "grid":
             continue
-        # Bis 2026.10 hängen Leistung und Zähler in Listen („power“, „flow_from“, „flow_to“);
-        # ab 2026.11 ist jeder Netzanschluss eine eigene Quelle mit den Feldern direkt daran.
-        configs = [p.get("power_config") or {"stat_rate": p.get("stat_rate")} for p in source.get("power") or []]
-        configs.append(source.get("power_config") or {"stat_rate": source.get("stat_rate")})
-        for config in configs:
-            import_sensor = _sensor(hass, config.get("stat_rate_from"))
-            if import_sensor:
-                return import_sensor, _sensor(hass, config.get("stat_rate_to")), False
-            signed = signed or _sensor(hass, config.get("stat_rate"))
-        flow_from = [_sensor(hass, f.get("stat_energy_from")) for f in source.get("flow_from") or []]
-        flow_from.append(_sensor(hass, source.get("stat_energy_from")))
-        flow_to = [_sensor(hass, f.get("stat_energy_to")) for f in source.get("flow_to") or []]
-        flow_to.append(_sensor(hass, source.get("stat_energy_to")))
-        import_sensor = next((s for s in flow_from if s), None)
-        if import_sensor:
-            return import_sensor, next((s for s in flow_to if s), None), False
-    if signed:
-        return signed, None, True
-    return None, None, False
+        for flow in [*(source.get("flow_from") or []), source]:
+            if (meter := _meter(hass, flow.get("stat_energy_from"))) and meter not in imports:
+                imports.append(meter)
+        for flow in [*(source.get("flow_to") or []), source]:
+            if (meter := _meter(hass, flow.get("stat_energy_to"))) and meter not in exports:
+                exports.append(meter)
+    return imports, exports

@@ -385,6 +385,9 @@ class GruenLichtClient:
             raise GruenLichtConflict(_reason(data, status))
         if status == 413:
             raise GruenLichtTooLarge(_reason(data, status))
+        if status == 404:
+            # Endpunkt (noch) nicht vorhanden: Werte bleiben im Puffer, später erneut.
+            raise GruenLichtConnectionError("HTTP 404", reason="not_available")
         if 400 <= status < 500:
             raise GruenLichtRejected(_reason(data, status))
         raise GruenLichtConnectionError(f"HTTP {status}")

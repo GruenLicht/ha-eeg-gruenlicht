@@ -188,7 +188,7 @@
           "report_profile": "Goes to the community administration, not to “Meine Angaben”.",
           "meine_angaben": "Only with this consent do the devices appear in “Meine Angaben”.",
           "live_generation": "In a separate step you choose the sensor and give your consent. Off by default.",
-          "grid_sharing": "In a separate step you choose the sensors and give your consent. Off by default."
+          "grid_sharing": "In a separate step you see the meters from your energy dashboard and give your consent. Off by default."
         }
       },
       "devices": {
@@ -286,17 +286,9 @@
       },
       "grid_sharing": {
         "title": "Share live grid import",
-        "description": "Choose the sensors at your grid connection (smart meter or meter): grid import is what you draw from the grid after your own system has already covered part of your household consumption – so do not pick the household consumption. Power sensors (W, kW) or energy meters (kWh) with statistics in Home Assistant are suitable.\n\nFor each completed quarter hour Home Assistant sends the average in kW and the time of your consent. Nothing else, and no values from before your consent. Purpose: the community knows consumption earlier than from the grid operator's meter values and can improve its preview. More in the [energy community's privacy policy](https://eeg-gruenlicht.at/datenschutz).",
+        "description": "Home Assistant uses the grid meters from your energy dashboard. They measure at the grid connection, not your household consumption:\n\n- Grid import: {imports}\n- Grid export: {exports}\n\nFor each completed quarter hour Home Assistant sends the energy drawn from and fed into the grid, converted to kW, separately and not netted, plus the time of your consent. Nothing else, and no values from before your consent.\n\nPurpose: the community can estimate and forecast its current consumption and surplus better, because the grid operator's meter values only arrive days later; it compares your values with the meter values delivered later. Nobody sees your individual values in the member administration; it only shows whether the consent is on. If you turn the consent off or remove the integration, the community deletes the values. How long it keeps them otherwise is stated in the [energy community's privacy policy](https://eeg-gruenlicht.at/datenschutz).",
         "data": {
-          "grid_import_sensor": "Grid import at the grid connection",
-          "grid_export_sensor": "Grid export at the grid connection (if present)",
-          "grid_consent": "I consent to Home Assistant sending these values to the energy community.",
-          "grid_signed": "This sensor shows grid export as a negative value"
-        },
-        "data_description": {
-          "grid_import_sensor": "Suggested from your energy dashboard if configured there.",
-          "grid_export_sensor": "Leave empty if you do not feed in.",
-          "grid_signed": "For smart meters with a single power sensor: import positive, export negative. Leave the grid export field empty then."
+          "grid_consent": "I consent to Home Assistant sending these values to the energy community."
         }
       },
       "summary": {
@@ -308,10 +300,7 @@
       "consent_required": "Without your consent Home Assistant sends nothing. Tick the box or turn the consent off in the first step.",
       "not_power_sensor": "Choose a sensor with power in W, kW or MW.",
       "no_statistics": "This sensor has no statistics in Home Assistant (state_class “measurement”). Without them there are no 5-minute values; choose another sensor.",
-      "not_energy_sensor": "Choose a sensor with power (W, kW, MW) or energy (Wh, kWh, MWh).",
-      "same_sensor": "Grid import and grid export each need their own sensor.",
-      "signed_needs_power": "A sensor for both directions must be a power sensor (W, kW), not an energy meter.",
-      "signed_with_export": "If the sensor shows export as negative, leave the grid export field empty."
+      "no_grid_meters": "Live grid import needs a grid meter for grid import (cumulative, in kWh) in the energy dashboard; set it up under Settings → Dashboards → Energy."
     }
   },
   "selector": {

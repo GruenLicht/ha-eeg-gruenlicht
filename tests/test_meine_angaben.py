@@ -91,6 +91,7 @@ async def test_status_reported_on_setup(hass: HomeAssistant, aioclient_mock) -> 
         "reportProfile": False,
         "meineAngaben": False,
         "liveGeneration": False,
+        "liveGrid": False,
         "forecast": False,  # erst nach dem Einschalten im Dialog
         "controllable": False,
     }

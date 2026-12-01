@@ -80,9 +80,8 @@ from .grid import (
     OPT_GRID_CONSENT_AT,
     OPT_GRID_EXPORT,
     OPT_GRID_IMPORT,
-    OPT_GRID_SIGNED,
     INIT_PARAGRAPH as GRID_INIT_PARAGRAPH,
-    async_suggest_grid_sensors,
+    async_grid_meters,
     grid_available,
 )
 from .sharing import sensor_problem
@@ -95,7 +94,7 @@ from .live import (
     OPT_LIVE_SENSOR,
     suggest_power_sensor,
 )
-from .summary import build_summary, device_label, language
+from .summary import build_summary, device_label, entity_names, language
 from .const import (
     CONF_BASE_URL,
     CONF_CODE,
@@ -411,12 +410,16 @@ class GruenLichtOptionsFlow(OptionsFlow):
     async def async_step_init(
         self, user_input: dict[str, Any] | None = None
     ) -> ConfigFlowResult:
+        errors: dict[str, str] = {}
         if user_input is not None:
             self._data.update(user_input)
             if not grid_available():
                 # Ohne Übertragung keine Einwilligung: eine früher gespeicherte endet hier.
                 self._data[OPT_GRID] = False
-            return await self._async_next("init")
+            if self._data.get(OPT_GRID) and not (await async_grid_meters(self.hass))[0]:
+                errors["base"] = "no_grid_meters"
+            else:
+                return await self._async_next("init")
         opts = self._opts
         grid_fields: dict[Any, Any] = {}
         if grid_available():
@@ -445,6 +448,7 @@ class GruenLichtOptionsFlow(OptionsFlow):
                 "recipients": RECIPIENTS,
                 "grid": GRID_INIT_PARAGRAPH[language(self.hass)] if grid_available() else "",
             },
+            errors=errors,
         )
 
     # --- Schritt 2: Geräte ------------------------------------------------------
@@ -703,56 +707,30 @@ class GruenLichtOptionsFlow(OptionsFlow):
     async def async_step_grid_sharing(
         self, user_input: dict[str, Any] | None = None
     ) -> ConfigFlowResult:
+        """Netzbezug und Netzeinspeisung nur aus den Netz-Zählern des Energie-Dashboards."""
         errors: dict[str, str] = {}
+        imports, exports = await async_grid_meters(self.hass)
         if user_input is not None:
-            export = user_input.get(OPT_GRID_EXPORT) or None
-            signed = bool(user_input.get(OPT_GRID_SIGNED))
-            if problem := sensor_problem(self.hass, user_input.get(OPT_GRID_IMPORT), allow_energy=True):
-                errors[OPT_GRID_IMPORT] = problem
-            elif signed and sensor_problem(self.hass, user_input.get(OPT_GRID_IMPORT), allow_energy=False):
-                errors[OPT_GRID_IMPORT] = "signed_needs_power"
-            elif signed and export:
-                errors[OPT_GRID_EXPORT] = "signed_with_export"
-            elif export and (problem := sensor_problem(self.hass, export, allow_energy=True)):
-                errors[OPT_GRID_EXPORT] = problem
-            elif export and export == user_input.get(OPT_GRID_IMPORT):
-                errors[OPT_GRID_EXPORT] = "same_sensor"
+            if not imports:
+                errors["base"] = "no_grid_meters"
             elif not user_input.get(OPT_GRID_CONSENT):
                 errors["base"] = "consent_required"
             else:
-                self._data.update(
-                    {
-                        OPT_GRID_IMPORT: user_input[OPT_GRID_IMPORT],
-                        OPT_GRID_EXPORT: export,
-                        OPT_GRID_SIGNED: signed,
-                        OPT_GRID_CONSENT: True,
-                    }
-                )
+                self._data.update({OPT_GRID_IMPORT: imports, OPT_GRID_EXPORT: exports, OPT_GRID_CONSENT: True})
                 return await self._async_next("grid_sharing")
-        opts = self._opts
         previous = self.config_entry.options
         consent = bool(previous.get(OPT_GRID) and previous.get(OPT_GRID_CONSENT_AT))
         if user_input is not None:
-            # Nach einem Fehler bleibt stehen, was das Mitglied gewählt hat.
-            import_sensor, export_sensor = user_input.get(OPT_GRID_IMPORT), user_input.get(OPT_GRID_EXPORT)
-            signed = bool(user_input.get(OPT_GRID_SIGNED))
             consent = bool(user_input.get(OPT_GRID_CONSENT))
-        else:
-            import_sensor, export_sensor = opts.get(OPT_GRID_IMPORT), opts.get(OPT_GRID_EXPORT)
-            signed = bool(opts.get(OPT_GRID_SIGNED))
-            if not import_sensor:
-                import_sensor, export_sensor, signed = await async_suggest_grid_sensors(self.hass)
-        selector = EntitySelector(EntitySelectorConfig(domain="sensor", device_class=["power", "energy"]))
+        lang = language(self.hass)
+        none = "–"
         return self.async_show_form(
             step_id="grid_sharing",
-            data_schema=vol.Schema(
-                {
-                    vol.Required(OPT_GRID_IMPORT, description=_suggested(import_sensor)): selector,
-                    vol.Optional(OPT_GRID_EXPORT, description=_suggested(export_sensor)): selector,
-                    vol.Required(OPT_GRID_SIGNED, default=signed): bool,
-                    vol.Required(OPT_GRID_CONSENT, default=consent): bool,
-                }
-            ),
+            data_schema=vol.Schema({vol.Required(OPT_GRID_CONSENT, default=consent): bool}),
+            description_placeholders={
+                "imports": entity_names(self.hass, imports, lang) or none,
+                "exports": entity_names(self.hass, exports, lang) or none,
+            },
             errors=errors,
         )
 
