@@ -121,13 +121,18 @@ async def async_suggest_grid_sensors(hass: HomeAssistant) -> tuple[str | None, s
     for source in prefs.get("energy_sources") or []:
         if source.get("type") != "grid":
             continue
-        for power in source.get("power") or []:
-            config = power.get("power_config") or {}
+        # Bis 2026.10 hängen Leistung und Zähler in Listen („power“, „flow_from“, „flow_to“);
+        # ab 2026.11 ist jeder Netzanschluss eine eigene Quelle mit den Feldern direkt daran.
+        configs = [p.get("power_config") or {} for p in source.get("power") or []]
+        configs.append(source.get("power_config") or {})
+        for config in configs:
             import_sensor = _sensor(hass, config.get("stat_rate_from"))
             if import_sensor:
                 return import_sensor, _sensor(hass, config.get("stat_rate_to"))
         flow_from = [_sensor(hass, f.get("stat_energy_from")) for f in source.get("flow_from") or []]
+        flow_from.append(_sensor(hass, source.get("stat_energy_from")))
         flow_to = [_sensor(hass, f.get("stat_energy_to")) for f in source.get("flow_to") or []]
+        flow_to.append(_sensor(hass, source.get("stat_energy_to")))
         import_sensor = next((s for s in flow_from if s), None)
         if import_sensor:
             return import_sensor, next((s for s in flow_to if s), None)

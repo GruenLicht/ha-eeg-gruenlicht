@@ -20,6 +20,7 @@ from .const import CONF_FORECAST, CONF_IMPORT_ENERGY, CONF_SURPLUS_THRESHOLD, DO
 from .grid import OPT_GRID, OPT_GRID_EXPORT, OPT_GRID_IMPORT
 from .live import OPT_LIVE, OPT_LIVE_KWP, OPT_LIVE_SENSOR
 from .profile import (
+    all_devices,
     OPT_BATTERY_KWH,
     OPT_HAS_EV,
     OPT_HEAT_PUMP_KW,
@@ -95,7 +96,7 @@ async def async_get_config_entry_diagnostics(hass: HomeAssistant, entry: ConfigE
     ]
 
     not_detected: list[dict[str, Any]] = []
-    for device in dev_reg.devices.values():
+    for device in all_devices(dev_reg):
         if device.id in known_ids or entry.entry_id in device.config_entries:
             continue
         for entry_id in device.config_entries:

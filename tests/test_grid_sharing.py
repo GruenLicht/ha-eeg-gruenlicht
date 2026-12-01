@@ -242,3 +242,46 @@ async def test_diagnostics_show_grid_without_sensor_ids(hass: HomeAssistant, aio
     assert diag["settings"]["grid_sensor_units"] == {"import": "kW", "export": "kW"}
     assert diag["results"]["grid_sharing"]["accepted_total"] == 0
     assert "sensor.grid_import_power" not in str(diag)
+
+
+async def test_suggestion_from_grid_connection_format(hass: HomeAssistant) -> None:
+    """Ab Home Assistant 2026.11 stehen Bezug und Einspeisung direkt an der Netzquelle."""
+    from types import SimpleNamespace
+
+    from custom_components.eeg_gruenlicht.grid import async_suggest_grid_sensors
+
+    hass.states.async_set("sensor.bezug", "1", {"unit_of_measurement": "kWh", "state_class": "total_increasing"})
+    hass.states.async_set("sensor.einspeisung", "1", {"unit_of_measurement": "kWh", "state_class": "total_increasing"})
+    prefs = {"energy_sources": [{"type": "solar", "stat_energy_from": "sensor.pv"}, {
+        "type": "grid", "stat_energy_from": "sensor.bezug", "stat_energy_to": "sensor.einspeisung",
+        "cost_adjustment_day": 0,
+    }]}
+
+    async def manager(_hass):
+        return SimpleNamespace(data=prefs)
+
+    with patch("homeassistant.components.energy.data.async_get_manager", manager):
+        assert await async_suggest_grid_sensors(hass) == ("sensor.bezug", "sensor.einspeisung")
+        prefs["energy_sources"][1]["power_config"] = {"stat_rate_from": "sensor.grid_import_power",
+                                                      "stat_rate_to": "sensor.grid_export_power"}
+        _states(hass)
+        assert await async_suggest_grid_sensors(hass) == ("sensor.grid_import_power", "sensor.grid_export_power")
+
+
+async def test_dialog_keeps_choice_after_error(hass: HomeAssistant, aioclient_mock) -> None:
+    _states(hass)
+    entry = await _setup(hass, aioclient_mock, {"import_energy": False})
+    result = await hass.config_entries.options.async_init(entry.entry_id)
+    result = await hass.config_entries.options.async_configure(
+        result["flow_id"],
+        {"import_energy": False, "forecast": False, "report_profile": False, "meine_angaben": False,
+         "live_generation": False, "grid_sharing": True},
+    )
+    result = await hass.config_entries.options.async_configure(
+        result["flow_id"], {"grid_import_sensor": "sensor.grid_import_power",
+                            "grid_export_sensor": "sensor.grid_export_power", "grid_consent": False}
+    )
+    assert result["errors"] == {"base": "consent_required"}
+    keys = {str(k): k for k in result["data_schema"].schema}
+    assert keys["grid_import_sensor"].description == {"suggested_value": "sensor.grid_import_power"}
+    assert keys["grid_export_sensor"].description == {"suggested_value": "sensor.grid_export_power"}

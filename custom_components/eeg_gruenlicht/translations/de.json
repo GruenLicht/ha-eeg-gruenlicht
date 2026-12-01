@@ -185,7 +185,7 @@
           "surplus_threshold_kw": "Überschuss der ganzen EEG in kW, Standard 4 kW.",
           "report_profile": "Geht an die EEG-Verwaltung, nicht in „Meine Angaben“.",
           "meine_angaben": "Nur mit dieser Freigabe erscheinen die Geräte in „Meine Angaben“.",
-          "live_generation": "In einem eigenen Schritt wählst du den Sensor und willigst ein.",
+          "live_generation": "In einem eigenen Schritt wählst du den Sensor und willigst ein. Standardmäßig aus.",
           "grid_sharing": "In einem eigenen Schritt wählst du die Sensoren und willigst ein. Standardmäßig aus."
         }
       },

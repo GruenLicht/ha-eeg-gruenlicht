@@ -185,7 +185,7 @@
           "surplus_threshold_kw": "Surplus of the whole community in kW, default 4 kW.",
           "report_profile": "Goes to the community administration, not to “Meine Angaben”.",
           "meine_angaben": "Only with this consent do the devices appear in “Meine Angaben”.",
-          "live_generation": "In a separate step you choose the sensor and give your consent.",
+          "live_generation": "In a separate step you choose the sensor and give your consent. Off by default.",
           "grid_sharing": "In a separate step you choose the sensors and give your consent. Off by default."
         }
       },

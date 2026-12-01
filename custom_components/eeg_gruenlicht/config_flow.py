@@ -711,9 +711,15 @@ class GruenLichtOptionsFlow(OptionsFlow):
                 return await self._async_next("grid_sharing")
         opts = self._opts
         previous = self.config_entry.options
-        import_sensor, export_sensor = opts.get(OPT_GRID_IMPORT), opts.get(OPT_GRID_EXPORT)
-        if not import_sensor:
-            import_sensor, export_sensor = await async_suggest_grid_sensors(self.hass)
+        consent = bool(previous.get(OPT_GRID) and previous.get(OPT_GRID_CONSENT_AT))
+        if user_input is not None:
+            # Nach einem Fehler bleibt stehen, was das Mitglied gewählt hat.
+            import_sensor, export_sensor = user_input.get(OPT_GRID_IMPORT), user_input.get(OPT_GRID_EXPORT)
+            consent = bool(user_input.get(OPT_GRID_CONSENT))
+        else:
+            import_sensor, export_sensor = opts.get(OPT_GRID_IMPORT), opts.get(OPT_GRID_EXPORT)
+            if not import_sensor:
+                import_sensor, export_sensor = await async_suggest_grid_sensors(self.hass)
         selector = EntitySelector(EntitySelectorConfig(domain="sensor", device_class=["power", "energy"]))
         return self.async_show_form(
             step_id="grid_sharing",
@@ -721,10 +727,7 @@ class GruenLichtOptionsFlow(OptionsFlow):
                 {
                     vol.Required(OPT_GRID_IMPORT, description=_suggested(import_sensor)): selector,
                     vol.Optional(OPT_GRID_EXPORT, description=_suggested(export_sensor)): selector,
-                    vol.Required(
-                        OPT_GRID_CONSENT,
-                        default=bool(previous.get(OPT_GRID) and previous.get(OPT_GRID_CONSENT_AT)),
-                    ): bool,
+                    vol.Required(OPT_GRID_CONSENT, default=consent): bool,
                 }
             ),
             errors=errors,

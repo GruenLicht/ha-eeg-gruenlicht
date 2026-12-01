@@ -288,6 +288,15 @@ def _merge(devices: list[DetectedDevice]) -> list[DetectedDevice]:
     return merged
 
 
+
+def all_devices(dev_reg: dr.DeviceRegistry) -> list[dr.DeviceEntry]:
+    """Alle Geräte; ab Home Assistant 2026.11 liefert die Geräteliste die Einträge direkt."""
+    devices = dev_reg.devices
+    entries = list(devices)
+    if entries and isinstance(entries[0], str):
+        return [devices[key] for key in entries]
+    return entries
+
 def detect_devices(
     hass: HomeAssistant, manual: dict[str, list[str]] | None = None
 ) -> list[DetectedDevice]:
@@ -302,7 +311,7 @@ def detect_devices(
                 manual_types.setdefault(device_id, dtype)
 
     best: dict[tuple[str, str], tuple[int, dr.DeviceEntry, str]] = {}
-    for device in dev_reg.devices.values():
+    for device in all_devices(dev_reg):
         if device.disabled_by or device.id in manual_types:
             continue
         for entry_id in device.config_entries:
