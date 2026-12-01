@@ -17,6 +17,7 @@ from homeassistant.core import HomeAssistant
 from homeassistant.helpers import device_registry as dr, entity_registry as er
 
 from .const import CONF_FORECAST, CONF_IMPORT_ENERGY, CONF_SURPLUS_THRESHOLD, DOMAIN, VERSION
+from .grid import OPT_GRID, OPT_GRID_EXPORT, OPT_GRID_IMPORT
 from .live import OPT_LIVE, OPT_LIVE_KWP, OPT_LIVE_SENSOR
 from .profile import (
     OPT_BATTERY_KWH,
@@ -44,6 +45,21 @@ _RE_ENERGY_HINT = re.compile(
 def _result(reporter) -> dict[str, Any] | None:
     result = getattr(reporter, "result", None)
     return {"status": result.status, "reason": result.reason, "rejected": result.rejected, "at": result.at} if result else None
+
+
+def _unit(hass: HomeAssistant, entity_id: str | None) -> str | None:
+    state = hass.states.get(entity_id or "")
+    return state.attributes.get("unit_of_measurement") if state else None
+
+
+def _sharing(reporter) -> dict[str, Any]:
+    data = reporter.data if reporter else {}
+    return {
+        **(_result(reporter) or {}),
+        "accepted_total": int(data.get("accepted_total", 0)),
+        "rejected_total": int(data.get("rejected_total", 0)),
+        "rejected_by_reason": dict(data.get("rejected_by_reason") or {}),
+    }
 
 
 def _energy_entities(ent_reg: er.EntityRegistry, device_id: str) -> set[str]:
@@ -119,6 +135,7 @@ async def async_get_config_entry_diagnostics(hass: HomeAssistant, entry: ConfigE
             "report_profile": bool(options.get(OPT_REPORT)),
             "meine_angaben": bool(options.get(OPT_MEINE_ANGABEN)),
             "live_generation": bool(options.get(OPT_LIVE)),
+            "grid_sharing": bool(options.get(OPT_GRID)),
         },
         "settings": {
             "surplus_threshold_kw": options.get(CONF_SURPLUS_THRESHOLD),
@@ -128,18 +145,19 @@ async def async_get_config_entry_diagnostics(hass: HomeAssistant, entry: ConfigE
             ),
             "manual_assignments": {t: len(ids) for t, ids in (options.get(OPT_MANUAL) or {}).items()},
             "live_sensor_unit": sensor_state.attributes.get("unit_of_measurement") if sensor_state else None,
+            "grid_sensor_units": {
+                role: _unit(hass, options.get(key))
+                for role, key in (("import", OPT_GRID_IMPORT), ("export", OPT_GRID_EXPORT))
+                if options.get(key)
+            },
         },
         "detected_devices": devices,
         "not_detected_devices": not_detected,
         "results": {
             "household_profile": _result(getattr(coordinator, "reporter", None)),
             "meine_angaben": _result(getattr(coordinator, "meine_angaben", None)),
-            "live_generation": {
-                **(_result(live) or {}),
-                "accepted_total": int((live.data if live else {}).get("accepted_total", 0)),
-                "rejected_total": int((live.data if live else {}).get("rejected_total", 0)),
-                "rejected_by_reason": dict((live.data if live else {}).get("rejected_by_reason") or {}),
-            },
+            "live_generation": _sharing(live),
+            "grid_sharing": _sharing(getattr(coordinator, "grid", None)),
         },
         "received": {
             "daily_days": {scope: len((daily.data.get(scope) or {}).get("days") or []) for scope in daily.data} if daily else None,

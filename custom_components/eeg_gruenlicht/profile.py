@@ -34,7 +34,8 @@ _LOGGER = logging.getLogger(__name__)
 # Zweck und Empfänger — stehen auch im Freigabe-Dialog; der Zweck geht mit der Meldung mit.
 # Gemeldet wird der Zweck, in den das Mitglied eingewilligt hat: Wer vor 0.5.0
 # eingewilligt hat, meldet den bisherigen Zweck, bis es den Dialog neu bestätigt.
-PURPOSE = "individuellere Angebote und Gestaltung der EEG-Tarife"
+# Wortgleich mit der Datenschutzerklärung der EEG.
+PURPOSE = "individuellere Angebote der EEG und die Gestaltung der EEG-Tarife"
 LEGACY_PURPOSE = "individuellere Angebote der EEG"
 RECIPIENTS = (
     "Vorstand der EEG und Berechtigte; Stromlieferant und Tarif sehen außerdem "

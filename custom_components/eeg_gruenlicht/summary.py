@@ -13,6 +13,7 @@ from typing import Any
 from homeassistant.core import HomeAssistant
 
 from .const import CONF_FORECAST, CONF_IMPORT_ENERGY
+from .grid import OPT_GRID, OPT_GRID_EXPORT, OPT_GRID_IMPORT
 from .live import OPT_LIVE, OPT_LIVE_KWP, OPT_LIVE_SENSOR
 from .meine_angaben import build_fields
 from .profile import (
@@ -89,6 +90,10 @@ _T = {
         "live_on": "Live-Erzeugung: je Viertelstunde der Mittelwert der Leistung aus „{sensor}“, dazu {kwp} kWp und der Zeitpunkt deiner Einwilligung. Kein Verbrauch, keine Werte von vor deiner Einwilligung.",
         "live_end": "Die Freigabe endet. Die EEG löscht die übermittelten Werte.",
         "live_off": "Live-Erzeugung: aus",
+        "grid_on": "Live-Netzbezug: je Viertelstunde der Mittelwert des Netzbezugs aus „{imp}“{exp}, dazu der Zeitpunkt deiner Einwilligung. Keine Werte von vor deiner Einwilligung.",
+        "grid_export": " und der Netzeinspeisung aus „{exp}“",
+        "grid_end": "Die Freigabe „Live-Netzbezug teilen“ endet.",
+        "grid_off": "Live-Netzbezug: aus",
         "purpose_new": "Der Zweck des Haushaltsprofils ist erweitert: {purpose}. Mit **Submit** willigst du in den erweiterten Zweck ein.",
         "save": "Mit **Submit** speicherst du die Freigaben.",
     },
@@ -116,6 +121,10 @@ _T = {
         "live_on": "Live generation: per quarter hour the average power of “{sensor}”, plus {kwp} kWp and the time of your consent. No consumption, no values from before your consent.",
         "live_end": "The consent ends. The energy community deletes the transmitted values.",
         "live_off": "Live generation: off",
+        "grid_on": "Live grid import: per quarter hour the average grid import of “{imp}”{exp}, plus the time of your consent. No values from before your consent.",
+        "grid_export": " and the grid export of “{exp}”",
+        "grid_end": "The consent “Share live grid import” ends.",
+        "grid_off": "Live grid import: off",
         "purpose_new": "The purpose of the household profile has been extended: {purpose}. Select **Submit** to consent to the extended purpose.",
         "save": "Select **Submit** to save the consents.",
     },
@@ -198,14 +207,28 @@ def _administration(hass: HomeAssistant, options: dict[str, Any], previous: dict
     return lines + [f"  - {s}" for s in sub]
 
 
+def _name(hass: HomeAssistant, entity_id: str | None) -> str:
+    state = hass.states.get(entity_id or "")
+    return state.name if state else (entity_id or "")
+
+
 def _live(hass: HomeAssistant, options: dict[str, Any], previous: dict[str, Any], lang: str) -> list[str]:
     t = _T[lang]
+    lines: list[str] = []
     if not options.get(OPT_LIVE):
-        return [t["live_end"] if previous.get(OPT_LIVE) else t["live_off"]]
-    entity_id = options.get(OPT_LIVE_SENSOR) or ""
-    state = hass.states.get(entity_id)
-    return [t["live_on"].format(sensor=state.name if state else entity_id,
-                                kwp=_num(options.get(OPT_LIVE_KWP) or 0, lang))]
+        lines.append(t["live_end"] if previous.get(OPT_LIVE) else t["live_off"])
+    else:
+        lines.append(t["live_on"].format(sensor=_name(hass, options.get(OPT_LIVE_SENSOR)),
+                                         kwp=_num(options.get(OPT_LIVE_KWP) or 0, lang)))
+    if not options.get(OPT_GRID):
+        lines.append(t["grid_end"] if previous.get(OPT_GRID) else t["grid_off"])
+    else:
+        export = options.get(OPT_GRID_EXPORT)
+        lines.append(t["grid_on"].format(
+            imp=_name(hass, options.get(OPT_GRID_IMPORT)),
+            exp=t["grid_export"].format(exp=_name(hass, export)) if export else "",
+        ))
+    return lines
 
 
 def _receive(options: dict[str, Any], lang: str) -> list[str]:

@@ -107,7 +107,7 @@ async def test_extended_purpose_needs_new_confirmation(hass: HomeAssistant, aioc
     await submit_summary(hass, result)
     await hass.async_block_till_done(wait_background_tasks=True)
     assert entry.options["profile_consent_at"] != old
-    assert _profiles(aioclient_mock)[-1]["purpose"] == "individuellere Angebote und Gestaltung der EEG-Tarife"
+    assert _profiles(aioclient_mock)[-1]["purpose"] == "individuellere Angebote der EEG und die Gestaltung der EEG-Tarife"
 
 
 async def test_unreachable_billing_is_pending_and_retried_soon(hass: HomeAssistant, aioclient_mock) -> None:

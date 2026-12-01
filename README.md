@@ -14,6 +14,7 @@ Die Teilnahme ist freiwillig. Die Verbindung geht immer von deinem Home Assistan
 | Haushaltsprofil | nach Freigabe an die EEG-Verwaltung: erkannte Geräte, ergänzende Angaben und Lieferverträge | verfügbar, standardmäßig aus |
 | Meine Angaben | Geräte in „Meine Angaben“ eintragen: PV-Anlage, Batteriespeicher, Wärmepumpe und E-Auto mit Leistung bzw. Kapazität; eigene Freigabe | verfügbar ab 0.4.0, standardmäßig aus |
 | Live-Erzeugung teilen | nach Freigabe je Viertelstunde der Mittelwert deiner PV-Leistung für die Vorschau der EEG | verfügbar ab 0.5.0, standardmäßig aus |
+| Live-Netzbezug teilen | nach Freigabe je Viertelstunde der Mittelwert von Netzbezug und Netzeinspeisung an deinem Netzanschluss für die Vorschau der EEG | in Vorbereitung, standardmäßig aus |
 | Fahrplan | Fahrplan der EEG für die Gerätesteuerung | geplant |
 
 ## Voraussetzungen
@@ -66,7 +67,8 @@ Alles Weitere stellst du unter **Settings → Devices & services → EEG GrünLi
 2. **Geräte:** nur beim Haushaltsprofil und bei „Meine Angaben“.
 3. **Strombezug, Einspeisung, Anmerkungen:** nur beim Haushaltsprofil.
 4. **Live-Erzeugung teilen:** nur bei dieser Freigabe.
-5. **Das wird übertragen:** je Ziel, was nach dem Speichern übertragen wird, mit Hinweisen auf fehlende Zahlen. Mit **Submit** speicherst du.
+5. **Live-Netzbezug teilen:** nur bei dieser Freigabe.
+6. **Das wird übertragen:** je Ziel, was nach dem Speichern übertragen wird, mit Hinweisen auf fehlende Zahlen. Mit **Submit** speicherst du.
 
 Nach dem Speichern lädt Home Assistant die Integration neu und gleicht die Freigaben gleich mit der EEG ab.
 
@@ -210,6 +212,24 @@ Der Sensor muss eine Leistung in W oder kW liefern und eine Statistik in Home As
 - Teilt schon eine andere Home-Assistant-Instanz deines Mitgliedskontos die Live-Erzeugung, sendet diese Instanz nichts und zeigt das im Sensor **Live-Erzeugung: Ergebnis**.
 - Werte, die die EEG nicht annimmt (zum Beispiel unplausibel hohe), sendet Home Assistant nicht erneut; der Sensor zählt sie.
 
+## Live-Netzbezug teilen
+
+Diese Freigabe ist in Vorbereitung. Solange die EEG die Werte noch nicht annimmt, sendet Home Assistant nichts, auch wenn du sie einschaltest.
+
+Mit dieser Freigabe erfährt die EEG früher als über die Zählerwerte des Netzbetreibers, wie viel Strom ihre Mitglieder aus dem Netz beziehen, und kann ihre Vorschau verbessern. Ziel ist **EEG-Prognose**. Die Freigabe ist unabhängig von der Live-Erzeugung; du kannst beide einzeln einschalten.
+
+1. Schalte im Dialog **Live-Netzbezug teilen · EEG-Prognose** ein.
+2. **Live-Netzbezug teilen:** Wähle den Sensor für den **Netzbezug am Netzanschluss** und, wenn du einspeist, den für die **Netzeinspeisung am Netzanschluss**. Hast du im Energie-Dashboard von Home Assistant einen Netzanschluss hinterlegt, schlägt der Dialog diese Sensoren vor. Setze den Haken bei der Einwilligung.
+3. **Das wird übertragen:** prüfen und mit **Submit** speichern.
+
+Gemeint ist der Netzanschluss, also dein Smart Meter oder ein Zähler direkt dahinter, nicht der Hausverbrauch: Netzbezug ist, was nach dem Eigenverbrauch aus deiner Anlage noch aus dem Netz kommt. Geeignet sind Leistungssensoren in W oder kW (state_class „measurement“) und Energiezähler in kWh (state_class „total_increasing“), jeweils mit Statistik in Home Assistant; sonst weist der Dialog den Sensor ab. Netzbezug und Netzeinspeisung müssen verschiedene Sensoren sein.
+
+Übertragen wird je abgeschlossener Viertelstunde der Mittelwert in kW aus den 5-Minuten-Statistiken von Home Assistant: bei einem Leistungssensor der Mittelwert der Leistung, bei einem Energiezähler die Energie der Viertelstunde, umgerechnet in kW. Dazu kommt der Zeitpunkt deiner Einwilligung. Sonst nichts: keine Werte von vor deiner Einwilligung, keine Namen oder Kennungen der Sensoren. Home Assistant sendet alle 15 Minuten; ist die EEG nicht erreichbar, holt es bis zu 24 Stunden nach.
+
+- Schaltest du die Freigabe ab oder entfernst du die Integration, löscht die EEG alle übermittelten Werte.
+- Teilt schon eine andere Home-Assistant-Instanz deines Mitgliedskontos den Netzbezug, sendet diese Instanz nichts und zeigt das im Sensor **Live-Netzbezug: Ergebnis**.
+- Werte, die die EEG nicht annimmt, sendet Home Assistant nicht erneut; der Sensor zählt sie.
+
 ## Erkannte Geräte
 
 Home Assistant sucht in seiner Geräteliste nach Wechselrichtern, Batteriespeichern, Wärmepumpen, Klimaanlagen, Wallboxen, E-Autos und Zählern, zum Beispiel aus den Integrationen von Fronius, SMA, Hoymiles (über OpenDTU, AhoyDTU oder Hoymiles WiFi), Daikin Onecta, ebusd und vielen Wallbox- und Fahrzeug-Integrationen.
@@ -222,11 +242,11 @@ Home Assistant sucht in seiner Geräteliste nach Wechselrichtern, Batteriespeich
 
 Nach jeder neuen Meldung zeigt Home Assistant unter **Notifications** das Ergebnis: angenommen, teilweise angenommen (mit den abgelehnten Angaben) oder abgelehnt mit Grund, zum Beispiel „Für Stellvertreter-Konten nimmt die EEG keine Meldungen an.“ Auch das Löschen des Haushaltsprofils und das Ende einer Freigabe erscheinen dort. Der regelmäßige Abgleich ohne Änderung erzeugt keine neue Meldung.
 
-Dauerhaft steht das Ergebnis in den Diagnose-Sensoren **Haushaltsprofil: Ergebnis**, **Meine Angaben: Ergebnis** und **Live-Erzeugung: Ergebnis**. War die EEG nicht erreichbar, zeigen sie **Fehlgeschlagen** bzw. **Wird nachgereicht**; Home Assistant versucht es nach etwa einer Stunde erneut, die Live-Erzeugung beim nächsten Senden.
+Dauerhaft steht das Ergebnis in den Diagnose-Sensoren **Haushaltsprofil: Ergebnis**, **Meine Angaben: Ergebnis**, **Live-Erzeugung: Ergebnis** und **Live-Netzbezug: Ergebnis**. War die EEG nicht erreichbar, zeigen sie **Fehlgeschlagen** bzw. **Wird nachgereicht**; Home Assistant versucht es nach etwa einer Stunde erneut, Live-Erzeugung und Live-Netzbezug beim nächsten Senden.
 
 ## Diagnose-Datei
 
-Wird ein Gerät nicht oder falsch erkannt, hilft die Diagnose-Datei. Du lädst sie unter **Settings → Devices & services → EEG GrünLicht**, Menü **⋮**, mit **Download diagnostics** herunter. Sie enthält die Version der Integration und von Home Assistant, welche Freigaben eingeschaltet sind, je Gerät Integration, Hersteller, Modell und erkannten Typ, welche Einträge zusammengeführt wurden und warum, energiebezogene Geräte, die nicht erkannt wurden, mit Grund, und das Ergebnis der letzten Meldungen. Sie enthält keine Gerätenamen, Seriennummern, Messwerte, Mitgliedsnummern, Zählpunkte und keine Zugangsdaten. Die Datei bleibt bei dir, bis du sie selbst weitergibst.
+Wird ein Gerät nicht oder falsch erkannt, hilft die Diagnose-Datei. Du lädst sie unter **Settings → Devices & services → EEG GrünLicht**, Menü **⋮**, mit **Download diagnostics** herunter. Sie enthält die Version der Integration und von Home Assistant, welche Freigaben eingeschaltet sind, die Einheiten der gewählten Sensoren für Live-Erzeugung und Live-Netzbezug, je Gerät Integration, Hersteller, Modell und erkannten Typ, welche Einträge zusammengeführt wurden und warum, energiebezogene Geräte, die nicht erkannt wurden, mit Grund, und das Ergebnis der letzten Meldungen. Sie enthält keine Gerätenamen, Seriennummern, Messwerte, Mitgliedsnummern, Zählpunkte und keine Zugangsdaten. Die Datei bleibt bei dir, bis du sie selbst weitergibst.
 
 ## Freigaben ändern und Verbindung trennen
 
@@ -235,8 +255,9 @@ Im Dialog schaltest du jede Freigabe unabhängig von den anderen ein oder aus.
 - **Haushaltsprofil abschalten:** Home Assistant löscht dein Haushaltsprofil bei der EEG. Erreicht es die EEG gerade nicht, versucht es das nach etwa einer Stunde und danach einmal täglich erneut.
 - **Geräte in „Meine Angaben“ abschalten:** Die Freigabe endet. Die zuletzt gemeldeten Angaben bleiben in „Meine Angaben“ stehen, Home Assistant aktualisiert sie aber nicht mehr. Ändern oder löschen kannst du sie dort selbst.
 - **Live-Erzeugung abschalten:** Die EEG löscht alle übermittelten Werte.
+- **Live-Netzbezug abschalten:** Die EEG löscht alle übermittelten Werte.
 - **Viertelstunden- und Tageswerte oder Überschuss-Vorschau abschalten:** Home Assistant holt nichts mehr. Bereits übernommene Viertelstundenwerte bleiben in der Statistik deines Home Assistant.
-- **Integration entfernen:** Home Assistant löscht zuerst ein gemeldetes Haushaltsprofil bei der EEG, beendet die Freigaben für „Meine Angaben“ (die Angaben bleiben dort stehen) und für die Live-Erzeugung und meldet zuletzt die Verbindung ab. Die übernommenen Viertelstundenwerte bleiben in der Statistik deines Home Assistant.
+- **Integration entfernen:** Home Assistant löscht zuerst ein gemeldetes Haushaltsprofil bei der EEG, beendet die Freigaben für „Meine Angaben“ (die Angaben bleiben dort stehen) und für Live-Erzeugung und Live-Netzbezug und meldet zuletzt die Verbindung ab. Die übernommenen Viertelstundenwerte bleiben in der Statistik deines Home Assistant.
 - **Verbindung im Mitgliederportal trennen:** Im Mitgliederportal siehst du die Verbindung „Home Assistant“ in deiner Geräteliste und kannst sie dort jederzeit trennen. Dabei löscht die EEG sofort ein gemeldetes Haushaltsprofil. Home Assistant fragt danach nach einem neuen Kurzcode.
 - **Verbindung abgelaufen:** Eine Verbindung läuft ab, wenn sich Home Assistant 30 Tage lang nicht bei der EEG gemeldet hat, spätestens aber nach 180 Tagen. Dann fragt Home Assistant nach einem neuen Kurzcode. Die Freigabe für „Meine Angaben“ endet dadurch derzeit nicht.
 - **Neuer Kurzcode:** Deine Einstellungen im Dialog bleiben erhalten. Mit der neuen Verbindung meldet Home Assistant wieder, was eingeschaltet ist. Willst du eine Freigabe beenden, während Home Assistant nach einem neuen Kurzcode fragt, gib zuerst den neuen Kurzcode ein und schalte die Freigabe dann ab.
@@ -268,8 +289,10 @@ Was dabei mit deinen Statistiken geschieht:
 - Das Haushaltsprofil geht nur nach deiner Freigabe an die EEG. Lieferant und Tarif daraus sehen Administratoren der EEG-Verwaltung in einer Auswertung der Tarife. Schaltest du die Freigabe ab, wird das Profil gelöscht.
 - Die Geräte in „Meine Angaben“ gehen nur nach der eigenen Freigabe an die EEG. Endet diese Freigabe, bleiben die Angaben in „Meine Angaben“ stehen und werden nur nicht mehr aktualisiert.
 - Die Live-Erzeugung geht nur nach deiner ausdrücklichen Einwilligung an die EEG: der Mittelwert der PV-Leistung je Viertelstunde und die kWp, kein Verbrauch. Die EEG verwendet die Werte nur als Summe, bewahrt sie 13 Monate auf und löscht sie, wenn du die Freigabe beendest.
+- Der Live-Netzbezug geht nur nach deiner eigenen, ausdrücklichen Einwilligung an die EEG: je Viertelstunde der Mittelwert von Netzbezug und, wenn gewählt, Netzeinspeisung an deinem Netzanschluss in kW. Welche Sensoren du gewählt hast und deren 5-Minuten-Werte bleiben in deinem Home Assistant. Schaltest du die Freigabe ab, löscht die EEG die Werte.
 - Seriennummern deiner Geräte verwendet Home Assistant nur, um doppelt eingebundene Geräte zu erkennen. Übertragen werden sie nie.
 - Die Diagnose-Datei lädst nur du selbst herunter; die Integration sendet sie nicht.
+- Wofür die EEG die Daten verwendet und wie lange sie sie aufbewahrt, steht in der [Datenschutzerklärung der EEG](https://eeg-gruenlicht.at/datenschutz).
 - Die Verbindung ist an einen Geräteschlüssel gebunden. Sein privater Teil liegt nur in deinem Home Assistant (und in dessen Backups) und wird nie übertragen. Ein abgefangener Zugangstoken allein nützt einem Angreifer daher nichts.
 
 ## Entwicklung

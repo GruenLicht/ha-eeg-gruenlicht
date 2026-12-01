@@ -17,7 +17,7 @@ from .test_profile import MEMBER, submit_summary
 
 BASE = "https://api.eeg-gruenlicht.at/api"
 LIVE = f"{BASE}/home-assistant/live-generation"
-CONSENT = "2026-12-01T09:50:00+00:00"
+CONSENT = "2030-12-01T09:50:00+00:00"
 OPTIONS = {
     "import_energy": False, "forecast": False,
     "live_generation": True, "live_power_sensor": "sensor.pv_power", "live_pv_kwp": 9.8,
@@ -63,70 +63,70 @@ def _live(entry) -> LiveGenerationReporter:
 
 async def test_sends_completed_quarters_after_consent_only(hass: HomeAssistant, aioclient_mock) -> None:
     entry = await _setup(hass, aioclient_mock, live_json={"accepted": 1, "rejected": []})
-    means = quarters("2026-12-01T09:45:00", "2026-12-01T10:00:00")
+    means = quarters("2030-12-01T09:45:00", "2030-12-01T10:00:00")
     with patch(MEANS, return_value=means) as fetch, patch(NOTIFY) as notify:
-        await _live(entry).async_sync(now=utc("2026-12-01T10:18:00"))
+        await _live(entry).async_sync(now=utc("2030-12-01T10:18:00"))
     # Einwilligung um 09:50: die Viertelstunde 09:45 wird nicht abgefragt, 10:15 ist noch nicht fertig.
-    assert fetch.call_args.args == ("sensor.pv_power", utc("2026-12-01T10:00:00"), utc("2026-12-01T10:15:00"))
+    assert fetch.call_args.args == ("sensor.pv_power", utc("2030-12-01T10:00:00"), utc("2030-12-01T10:15:00"))
     assert _puts(aioclient_mock)[-1] == {
-        "consentAt": "2026-12-01T09:50:00Z",
+        "consentAt": "2030-12-01T09:50:00Z",
         "pvKwp": 9.8,
-        "intervals": [{"start": "2026-12-01T10:00:00Z", "avgPowerKw": 3.2}],
+        "intervals": [{"start": "2030-12-01T10:00:00Z", "avgPowerKw": 3.2}],
     }
     assert _live(entry).result.status == "active"
     assert notify.call_count == 1
 
     # Nächster Lauf: nur die neue Viertelstunde.
-    with patch(MEANS, return_value=quarters("2026-12-01T10:15:00", values=(-0.004, -0.002, -0.003))):
-        await _live(entry).async_sync(now=utc("2026-12-01T10:33:00"))
-    assert _puts(aioclient_mock)[-1]["intervals"] == [{"start": "2026-12-01T10:15:00Z", "avgPowerKw": 0.0}]
+    with patch(MEANS, return_value=quarters("2030-12-01T10:15:00", values=(-0.004, -0.002, -0.003))):
+        await _live(entry).async_sync(now=utc("2030-12-01T10:33:00"))
+    assert _puts(aioclient_mock)[-1]["intervals"] == [{"start": "2030-12-01T10:15:00Z", "avgPowerKw": 0.0}]
 
 
 async def test_buffer_after_outage_and_rejected_intervals(hass: HomeAssistant, aioclient_mock) -> None:
     entry = await _setup(hass, aioclient_mock, live_status=503, live_json={"reason": "billing_unavailable"})
-    with patch(MEANS, return_value=quarters("2026-12-01T10:00:00")), patch(NOTIFY) as notify:
-        await _live(entry).async_sync(now=utc("2026-12-01T10:18:00"))
+    with patch(MEANS, return_value=quarters("2030-12-01T10:00:00")), patch(NOTIFY) as notify:
+        await _live(entry).async_sync(now=utc("2030-12-01T10:18:00"))
     assert _live(entry).result.status == "buffering"
     assert _live(entry).data.get("cursor") is None
     notify.assert_not_called()
 
     aioclient_mock.clear_requests()
-    aioclient_mock.put(LIVE, json={"accepted": 1, "rejected": [{"start": "2026-12-01T10:15:00Z", "reason": "implausible"}]})
-    with patch(MEANS, return_value=quarters("2026-12-01T10:00:00", "2026-12-01T10:15:00")):
-        await _live(entry).async_sync(now=utc("2026-12-01T10:33:00"))
-    assert [i["start"] for i in _puts(aioclient_mock)[-1]["intervals"]] == ["2026-12-01T10:00:00Z", "2026-12-01T10:15:00Z"]
+    aioclient_mock.put(LIVE, json={"accepted": 1, "rejected": [{"start": "2030-12-01T10:15:00Z", "reason": "implausible"}]})
+    with patch(MEANS, return_value=quarters("2030-12-01T10:00:00", "2030-12-01T10:15:00")):
+        await _live(entry).async_sync(now=utc("2030-12-01T10:33:00"))
+    assert [i["start"] for i in _puts(aioclient_mock)[-1]["intervals"]] == ["2030-12-01T10:00:00Z", "2030-12-01T10:15:00Z"]
     data = _live(entry).data
     assert (data["accepted_total"], data["rejected_total"], data["rejected_by_reason"]) == (1, 1, {"implausible": 1})
 
     # Abgelehnte Viertelstunden werden nicht erneut gesendet.
-    with patch(MEANS, return_value=quarters("2026-12-01T10:00:00", "2026-12-01T10:15:00", "2026-12-01T10:30:00")):
-        await _live(entry).async_sync(now=utc("2026-12-01T10:48:00"))
-    assert [i["start"] for i in _puts(aioclient_mock)[-1]["intervals"]] == ["2026-12-01T10:30:00Z"]
+    with patch(MEANS, return_value=quarters("2030-12-01T10:00:00", "2030-12-01T10:15:00", "2030-12-01T10:30:00")):
+        await _live(entry).async_sync(now=utc("2030-12-01T10:48:00"))
+    assert [i["start"] for i in _puts(aioclient_mock)[-1]["intervals"]] == ["2030-12-01T10:30:00Z"]
 
 
 async def test_incomplete_quarter_waits_then_is_skipped(hass: HomeAssistant, aioclient_mock) -> None:
     entry = await _setup(hass, aioclient_mock)
-    partial = {utc("2026-12-01T10:00:00"): [3.0, 3.0]}
+    partial = {utc("2030-12-01T10:00:00"): [3.0, 3.0]}
     with patch(MEANS, return_value=partial):
-        await _live(entry).async_sync(now=utc("2026-12-01T10:18:00"))
+        await _live(entry).async_sync(now=utc("2030-12-01T10:18:00"))
     assert _puts(aioclient_mock) == []
     # Über eine Stunde später fehlt der Wert immer noch: überspringen, die folgenden senden.
-    later = quarters(*[f"2026-12-01T{t}:00" for t in ("10:15", "10:30", "10:45", "11:00", "11:15")])
+    later = quarters(*[f"2030-12-01T{t}:00" for t in ("10:15", "10:30", "10:45", "11:00", "11:15")])
     with patch(MEANS, return_value={**partial, **later}):
-        await _live(entry).async_sync(now=utc("2026-12-01T11:33:00"))
+        await _live(entry).async_sync(now=utc("2030-12-01T11:33:00"))
     assert [i["start"] for i in _puts(aioclient_mock)[-1]["intervals"]] == [
-        "2026-12-01T10:15:00Z", "2026-12-01T10:30:00Z", "2026-12-01T10:45:00Z",
-        "2026-12-01T11:00:00Z", "2026-12-01T11:15:00Z",
+        "2030-12-01T10:15:00Z", "2030-12-01T10:30:00Z", "2030-12-01T10:45:00Z",
+        "2030-12-01T11:00:00Z", "2030-12-01T11:15:00Z",
     ]
 
 
 async def test_other_session_stops_until_new_consent(hass: HomeAssistant, aioclient_mock) -> None:
     entry = await _setup(hass, aioclient_mock, live_status=409, live_json={"reason": "other_session"})
-    with patch(MEANS, return_value=quarters("2026-12-01T10:00:00")), patch(NOTIFY) as notify:
-        await _live(entry).async_sync(now=utc("2026-12-01T10:18:00"))
+    with patch(MEANS, return_value=quarters("2030-12-01T10:00:00")), patch(NOTIFY) as notify:
+        await _live(entry).async_sync(now=utc("2030-12-01T10:18:00"))
         assert _live(entry).result.status == "other_session"
         assert notify.call_count == 1
-        await _live(entry).async_sync(now=utc("2026-12-01T10:33:00"))
+        await _live(entry).async_sync(now=utc("2030-12-01T10:33:00"))
     assert len(_puts(aioclient_mock)) == 1  # danach nichts mehr
 
     aioclient_mock.clear_requests()
@@ -135,11 +135,11 @@ async def test_other_session_stops_until_new_consent(hass: HomeAssistant, aiocli
     aioclient_mock.put(f"{BASE}/home-assistant/status", status=204)
     mock_new_endpoints(aioclient_mock)
     with patch(MEANS, return_value={}):
-        hass.config_entries.async_update_entry(entry, options={**entry.options, "live_consent_at": "2026-12-01T10:40:00+00:00"})
+        hass.config_entries.async_update_entry(entry, options={**entry.options, "live_consent_at": "2030-12-01T10:40:00+00:00"})
         await hass.async_block_till_done(wait_background_tasks=True)
-    with patch(MEANS, return_value=quarters("2026-12-01T10:45:00")):
-        await _live(entry).async_sync(now=utc("2026-12-01T11:03:00"))
-    assert [i["start"] for i in _puts(aioclient_mock)[-1]["intervals"]] == ["2026-12-01T10:45:00Z"]
+    with patch(MEANS, return_value=quarters("2030-12-01T10:45:00")):
+        await _live(entry).async_sync(now=utc("2030-12-01T11:03:00"))
+    assert [i["start"] for i in _puts(aioclient_mock)[-1]["intervals"]] == ["2030-12-01T10:45:00Z"]
 
 
 async def test_too_large_is_split_and_422_is_rejection(hass: HomeAssistant, aioclient_mock) -> None:
@@ -150,18 +150,18 @@ async def test_too_large_is_split_and_422_is_rejection(hass: HomeAssistant, aioc
 
     aioclient_mock.put(LIVE, side_effect=side_effect)
     entry = await _setup(hass, aioclient_mock)
-    starts = [f"2026-12-01T10:{m:02d}:00" for m in (0, 15, 30, 45)] + ["2026-12-01T11:00:00"]
+    starts = [f"2030-12-01T10:{m:02d}:00" for m in (0, 15, 30, 45)] + ["2030-12-01T11:00:00"]
     with patch(MEANS, return_value=quarters(*starts)):
-        await _live(entry).async_sync(now=utc("2026-12-01T11:18:00"))
+        await _live(entry).async_sync(now=utc("2030-12-01T11:18:00"))
     assert _live(entry).data["accepted_total"] == 5
     assert max(len(p["intervals"]) for p in _puts(aioclient_mock) if p) == 5  # erster Versuch
     assert _live(entry).result.status == "active"
 
     aioclient_mock.clear_requests()
     aioclient_mock.put(LIVE, status=422, json={"reason": "field:pvKwp"})
-    with patch(MEANS, return_value=quarters("2026-12-01T11:15:00")), patch(NOTIFY) as notify:
-        await _live(entry).async_sync(now=utc("2026-12-01T11:33:00"))
-        await _live(entry).async_sync(now=utc("2026-12-01T11:48:00"))
+    with patch(MEANS, return_value=quarters("2030-12-01T11:15:00")), patch(NOTIFY) as notify:
+        await _live(entry).async_sync(now=utc("2030-12-01T11:33:00"))
+        await _live(entry).async_sync(now=utc("2030-12-01T11:48:00"))
     assert _live(entry).result.status == "rejected"
     assert _live(entry).result.reason == "field:pvKwp"
     assert len(_puts(aioclient_mock)) == 1
@@ -169,10 +169,10 @@ async def test_too_large_is_split_and_422_is_rejection(hass: HomeAssistant, aioc
 
 
 async def test_buffer_is_limited_to_24_hours(hass: HomeAssistant, aioclient_mock) -> None:
-    entry = await _setup(hass, aioclient_mock, options={**OPTIONS, "live_consent_at": "2026-11-28T00:00:00+00:00"})
+    entry = await _setup(hass, aioclient_mock, options={**OPTIONS, "live_consent_at": "2030-11-28T00:00:00+00:00"})
     with patch(MEANS, return_value={}) as fetch:
-        await _live(entry).async_sync(now=utc("2026-12-01T10:18:00"))
-    assert fetch.call_args.args[1] == utc("2026-11-30T10:15:00")
+        await _live(entry).async_sync(now=utc("2030-12-01T10:18:00"))
+    assert fetch.call_args.args[1] == utc("2030-11-30T10:15:00")
 
 
 async def test_dialog_consent_and_withdrawal(hass: HomeAssistant, aioclient_mock) -> None:

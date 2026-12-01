@@ -38,6 +38,7 @@ from .const import (
 from .coordinator import GruenLichtCoordinator
 from .daily import DAILY_INTERVAL, DailyValues
 from .forecast import FORECAST_MINUTES, SurplusForecast
+from .grid import TRANSPORT as GRID_TRANSPORT, GridReporter, grid_configured
 from .live import LIVE_MINUTES, LiveGenerationReporter, live_configured
 from .meine_angaben import MeineAngabenReporter
 from .profile import OPT_MEINE_ANGABEN, OPT_REPORT, ProfileReporter
@@ -75,6 +76,8 @@ def status_payload(entry: ConfigEntry) -> dict[str, object]:
         "liveGeneration": live_configured(dict(entry.options)),
         "forecast": forecast_enabled(entry),
         "controllable": False,
+        # Das Feld für den Live-Netzbezug legt der Vertrag der API fest (grid.GridTransport).
+        **({GRID_TRANSPORT.status_field: grid_configured(dict(entry.options))} if GRID_TRANSPORT.status_field else {}),
     }
 
 
@@ -103,6 +106,9 @@ async def async_setup_entry(hass: HomeAssistant, entry: GruenLichtConfigEntry) -
     live = LiveGenerationReporter(hass, client, entry)
     await live.async_load()
     coordinator.live = live
+    grid = GridReporter(hass, client, entry)
+    await grid.async_load()
+    coordinator.grid = grid
     coordinator.daily = DailyValues(client) if import_enabled(entry) else None
     coordinator.forecast = SurplusForecast(client) if forecast_enabled(entry) else None
 
@@ -138,12 +144,14 @@ async def async_setup_entry(hass: HomeAssistant, entry: GruenLichtConfigEntry) -
     entry.async_on_unload(lambda: (retry.pop("cancel", lambda: None))())  # type: ignore[operator]
 
     async def _async_live(_now: datetime | None = None) -> None:
-        try:
-            await live.async_sync()
-        except GruenLichtAuthError:
-            entry.async_start_reauth(hass)
-        except GruenLichtError as err:
-            _LOGGER.warning("Live-Erzeugung: %s", err)
+        for job in (live, grid):
+            try:
+                await job.async_sync()
+            except GruenLichtAuthError:
+                entry.async_start_reauth(hass)
+                break
+            except GruenLichtError as err:
+                _LOGGER.warning("%s: %s", job.label, err)
         coordinator.async_update_listeners()
 
     entry.async_on_unload(async_track_time_change(hass, _async_live, minute=LIVE_MINUTES, second=0))
@@ -218,6 +226,7 @@ async def async_remove_entry(hass: HomeAssistant, entry: ConfigEntry) -> None:
         await ProfileReporter(hass, client, entry).async_remove()
         await MeineAngabenReporter(hass, client, entry).async_remove()
         await LiveGenerationReporter(hass, client, entry).async_remove()
+        await GridReporter(hass, client, entry).async_remove()
         await client.logout()
     except (GruenLichtError, KeyError, ValueError):
         _LOGGER.info("Sitzung bei der EEG konnte nicht abgemeldet werden; im Portal trennen")

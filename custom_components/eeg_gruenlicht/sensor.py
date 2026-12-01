@@ -14,6 +14,7 @@ from homeassistant.helpers.entity_platform import AddEntitiesCallback
 from .const import CONF_SURPLUS_THRESHOLD, DEFAULT_SURPLUS_THRESHOLD
 from .daily import DAILY_FIELDS, SCOPE_EEG, SCOPE_MEMBER
 from .entity import GruenLichtEntity
+from .grid import grid_configured
 from .live import live_configured
 from .profile import OPT_MEINE_ANGABEN, OPT_REPORT
 from .results import LIVE_STATUSES, NOT_ENABLED, STATUSES, WITHDRAWN
@@ -23,7 +24,10 @@ async def async_setup_entry(
     hass: HomeAssistant, entry: ConfigEntry, async_add_entities: AddEntitiesCallback
 ) -> None:
     coordinator = entry.runtime_data
-    extra: list[SensorEntity] = [LiveResultSensor(coordinator)]
+    extra: list[SensorEntity] = [
+        LiveResultSensor(coordinator),
+        LiveResultSensor(coordinator, "grid_sharing_result", "grid", grid_configured),
+    ]
     if coordinator.daily is not None:
         for scope in (SCOPE_MEMBER, SCOPE_EEG):
             extra += [DailySensor(coordinator, scope, metric, field) for metric, field in DAILY_FIELDS]
@@ -201,13 +205,20 @@ class LiveResultSensor(GruenLichtEntity, SensorEntity):
     _attr_entity_category = EntityCategory.DIAGNOSTIC
     _attr_options = LIVE_STATUSES
 
-    def __init__(self, coordinator) -> None:
-        super().__init__(coordinator, "live_generation_result")
+    def __init__(self, coordinator, key: str = "live_generation_result", attr: str = "live",
+                 configured=live_configured) -> None:
+        super().__init__(coordinator, key)
+        self._attr_name_key = attr
+        self._configured = configured
+
+    @property
+    def _reporter(self):
+        return getattr(self.coordinator, self._attr_name_key, None)
 
     def _result(self):
-        live = self.coordinator.live
+        live = self._reporter
         result = live.result if live else None
-        if result is None or (not live_configured(dict(self.coordinator.config_entry.options)) and result.status != WITHDRAWN):
+        if result is None or (not self._configured(dict(self.coordinator.config_entry.options)) and result.status != WITHDRAWN):
             return None
         return result
 
@@ -218,7 +229,7 @@ class LiveResultSensor(GruenLichtEntity, SensorEntity):
 
     @property
     def extra_state_attributes(self) -> dict[str, Any]:
-        live = self.coordinator.live
+        live = self._reporter
         result = self._result()
         if live is None or result is None:
             return {}

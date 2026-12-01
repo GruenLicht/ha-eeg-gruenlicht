@@ -33,6 +33,7 @@ class GruenLichtCoordinator(DataUpdateCoordinator[dict[str, Any]]):
         self.reporter = None  # ProfileReporter (Stufe 3)
         self.meine_angaben = None  # MeineAngabenReporter
         self.live = None  # LiveGenerationReporter
+        self.grid = None  # GridReporter
         self.daily = None  # DailyValues (mit dem Import der Viertelstundenwerte)
         self.forecast = None  # SurplusForecast
 

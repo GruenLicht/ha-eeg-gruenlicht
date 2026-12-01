@@ -44,6 +44,7 @@ REASON_UNREACHABLE = "unreachable"
 KIND_PROFILE = "profile"
 KIND_MEINE_ANGABEN = "meine_angaben"
 KIND_LIVE = "live_generation"
+KIND_GRID = "grid_sharing"
 
 FIELD_LABELS = {
     "de": {
@@ -63,19 +64,21 @@ FIELD_LABELS = {
 _TEXTS = {
     "de": {
         "title": {KIND_PROFILE: "EEG GrünLicht: Haushaltsprofil", KIND_MEINE_ANGABEN: "EEG GrünLicht: Meine Angaben",
-                  KIND_LIVE: "EEG GrünLicht: Live-Erzeugung"},
+                  KIND_LIVE: "EEG GrünLicht: Live-Erzeugung", KIND_GRID: "EEG GrünLicht: Live-Netzbezug"},
         ACCEPTED: {
             KIND_PROFILE: "Die EEG hat dein Haushaltsprofil angenommen.",
             KIND_MEINE_ANGABEN: "Die EEG hat die Meldung für „Meine Angaben“ angenommen.",
             KIND_LIVE: "Die EEG nimmt die Werte deiner PV-Leistung an.",
+            KIND_GRID: "Die EEG nimmt die Werte deines Netzbezugs an.",
         },
         PARTIALLY_ACCEPTED: "Die EEG hat die Meldung angenommen, bis auf: {fields}.",
-        LIVE_OTHER_SESSION: "Eine andere Home-Assistant-Instanz deines Mitgliedskontos teilt bereits die Live-Erzeugung. Diese Instanz sendet deshalb nichts mehr. Schalte die Freigabe hier ab oder beende sie auf der anderen Instanz und speichere sie hier neu.",
+        LIVE_OTHER_SESSION: "Eine andere Home-Assistant-Instanz deines Mitgliedskontos teilt diese Werte bereits. Diese Instanz sendet deshalb nichts mehr. Schalte die Freigabe hier ab oder beende sie auf der anderen Instanz und speichere sie hier neu.",
         REJECTED: "Die EEG hat die Meldung abgelehnt. Grund: {reason}",
         WITHDRAWN: {
             KIND_PROFILE: "Home Assistant hat dein Haushaltsprofil bei der EEG gelöscht.",
             KIND_MEINE_ANGABEN: "Die Freigabe für „Meine Angaben“ ist beendet. Die Angaben bleiben dort stehen und werden nicht mehr aktualisiert.",
             KIND_LIVE: "Die Freigabe „Live-Erzeugung teilen“ ist beendet. Die EEG löscht die übermittelten Werte.",
+            KIND_GRID: "Die Freigabe „Live-Netzbezug teilen“ ist beendet.",
         },
         "reasons": {
             REASON_PROXY: "Für Stellvertreter-Konten nimmt die EEG keine Meldungen an.",
@@ -84,19 +87,21 @@ _TEXTS = {
     },
     "en": {
         "title": {KIND_PROFILE: "EEG GrünLicht: household profile", KIND_MEINE_ANGABEN: "EEG GrünLicht: Meine Angaben",
-                  KIND_LIVE: "EEG GrünLicht: live generation"},
+                  KIND_LIVE: "EEG GrünLicht: live generation", KIND_GRID: "EEG GrünLicht: live grid import"},
         ACCEPTED: {
             KIND_PROFILE: "The energy community accepted your household profile.",
             KIND_MEINE_ANGABEN: "The energy community accepted the report for “Meine Angaben”.",
             KIND_LIVE: "The energy community accepts the values of your PV power.",
+            KIND_GRID: "The energy community accepts the values of your grid import.",
         },
         PARTIALLY_ACCEPTED: "The energy community accepted the report except for: {fields}.",
-        LIVE_OTHER_SESSION: "Another Home Assistant instance of your member account already shares live generation. This instance therefore stops sending. Turn the consent off here, or end it on the other instance and save it here again.",
+        LIVE_OTHER_SESSION: "Another Home Assistant instance of your member account already shares these values. This instance therefore stops sending. Turn the consent off here, or end it on the other instance and save it here again.",
         REJECTED: "The energy community rejected the report. Reason: {reason}",
         WITHDRAWN: {
             KIND_PROFILE: "Home Assistant deleted your household profile at the energy community.",
             KIND_MEINE_ANGABEN: "The consent for “Meine Angaben” has ended. The values stay there and are no longer updated.",
             KIND_LIVE: "The consent “Share live generation” has ended. The energy community deletes the transmitted values.",
+            KIND_GRID: "The consent “Share live grid import” has ended.",
         },
         "reasons": {
             REASON_PROXY: "The energy community does not accept reports for proxy accounts.",

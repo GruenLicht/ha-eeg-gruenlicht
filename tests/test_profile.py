@@ -148,7 +148,7 @@ async def test_options_flow_reports_and_withdraws(hass: HomeAssistant, aioclient
     puts = _calls(aioclient_mock, "PUT")
     assert len(puts) == 1
     body = puts[0][2]
-    assert body["purpose"] == "individuellere Angebote und Gestaltung der EEG-Tarife"
+    assert body["purpose"] == "individuellere Angebote der EEG und die Gestaltung der EEG-Tarife"
     assert entry.options["profile_consent_purpose"] == body["purpose"]
     assert body["consentAt"]
     types = {d["type"]: d for d in body["devices"]}

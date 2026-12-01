@@ -374,9 +374,9 @@ class GruenLichtClient:
             raise GruenLichtAuthError
         raise GruenLichtConnectionError(f"HTTP {status}", reason=_reason(data, status))
 
-    async def put_live_generation(self, body: dict[str, Any]) -> dict[str, Any]:
-        """PUT /home-assistant/live-generation — Mittelwerte der PV-Leistung je Viertelstunde."""
-        status, data = await self._request("PUT", "/home-assistant/live-generation", body)
+    async def put_quarter_values(self, path: str, body: dict[str, Any]) -> dict[str, Any]:
+        """PUT mit Viertelstunden-Werten (Live-Erzeugung, Live-Netzbezug): gleiche Antworten nach Vertrag."""
+        status, data = await self._request("PUT", path, body)
         if status == 200:
             return data if isinstance(data, dict) else {}
         if status == 401:
@@ -389,13 +389,21 @@ class GruenLichtClient:
             raise GruenLichtRejected(_reason(data, status))
         raise GruenLichtConnectionError(f"HTTP {status}")
 
-    async def delete_live_generation(self) -> None:
-        """DELETE /home-assistant/live-generation — Freigabe beendet, die API löscht alle Werte."""
-        status, _ = await self._request("DELETE", "/home-assistant/live-generation")
+    async def delete_quarter_values(self, path: str) -> None:
+        """DELETE: Freigabe beendet, die API löscht die Werte."""
+        status, _ = await self._request("DELETE", path)
         if status == 401:
             raise GruenLichtAuthError
         if status not in (200, 204, 404):
             raise GruenLichtConnectionError(f"HTTP {status}")
+
+    async def put_live_generation(self, body: dict[str, Any]) -> dict[str, Any]:
+        """PUT /home-assistant/live-generation — Mittelwerte der PV-Leistung je Viertelstunde."""
+        return await self.put_quarter_values("/home-assistant/live-generation", body)
+
+    async def delete_live_generation(self) -> None:
+        """DELETE /home-assistant/live-generation — Freigabe beendet, die API löscht alle Werte."""
+        await self.delete_quarter_values("/home-assistant/live-generation")
 
     async def logout(self) -> None:
         """DELETE /session — Sitzung sofort widerrufen."""

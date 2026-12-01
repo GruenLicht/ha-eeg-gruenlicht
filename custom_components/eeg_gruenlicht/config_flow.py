@@ -73,9 +73,17 @@ from .profile import (
     consent_purpose,
     detect_devices,
 )
+from .grid import (
+    OPT_GRID,
+    OPT_GRID_CONSENT,
+    OPT_GRID_CONSENT_AT,
+    OPT_GRID_EXPORT,
+    OPT_GRID_IMPORT,
+    async_suggest_grid_sensors,
+)
+from .sharing import sensor_problem
 from .live import (
     KWP_RANGE,
-    POWER_UNITS,
     OPT_LIVE,
     OPT_LIVE_CONSENT,
     OPT_LIVE_CONSENT_AT,
@@ -364,6 +372,8 @@ class GruenLichtOptionsFlow(OptionsFlow):
             steps += ["supply", "feed_in", "notes"]
         if opts.get(OPT_LIVE):
             steps.append("live_generation")
+        if opts.get(OPT_GRID):
+            steps.append("grid_sharing")
         steps.append("summary")
         return steps
 
@@ -417,6 +427,7 @@ class GruenLichtOptionsFlow(OptionsFlow):
                     vol.Required(OPT_REPORT, default=bool(opts.get(OPT_REPORT, False))): bool,
                     vol.Required(OPT_MEINE_ANGABEN, default=bool(opts.get(OPT_MEINE_ANGABEN, False))): bool,
                     vol.Required(OPT_LIVE, default=bool(opts.get(OPT_LIVE, False))): bool,
+                    vol.Required(OPT_GRID, default=bool(opts.get(OPT_GRID, False))): bool,
                 }
             ),
             description_placeholders={"purpose": PURPOSE, "recipients": RECIPIENTS},
@@ -635,12 +646,8 @@ class GruenLichtOptionsFlow(OptionsFlow):
     ) -> ConfigFlowResult:
         errors: dict[str, str] = {}
         if user_input is not None:
-            state = self.hass.states.get(user_input.get(OPT_LIVE_SENSOR) or "")
-            if state is None or state.attributes.get("unit_of_measurement") not in POWER_UNITS:
-                errors[OPT_LIVE_SENSOR] = "not_power_sensor"
-            elif state.attributes.get("state_class") != "measurement":
-                # Ohne state_class führt Home Assistant keine 5-Minuten-Statistik.
-                errors[OPT_LIVE_SENSOR] = "no_statistics"
+            if problem := sensor_problem(self.hass, user_input.get(OPT_LIVE_SENSOR), allow_energy=False):
+                errors[OPT_LIVE_SENSOR] = problem
             elif not user_input.get(OPT_LIVE_CONSENT):
                 errors["base"] = "consent_required"
             else:
@@ -671,6 +678,52 @@ class GruenLichtOptionsFlow(OptionsFlow):
                     vol.Required(
                         OPT_LIVE_CONSENT,
                         default=bool(previous.get(OPT_LIVE) and previous.get(OPT_LIVE_CONSENT_AT)),
+                    ): bool,
+                }
+            ),
+            errors=errors,
+        )
+
+    # --- Live-Netzbezug teilen (Ziel „EEG-Prognose“) ------------------------------
+
+    async def async_step_grid_sharing(
+        self, user_input: dict[str, Any] | None = None
+    ) -> ConfigFlowResult:
+        errors: dict[str, str] = {}
+        if user_input is not None:
+            export = user_input.get(OPT_GRID_EXPORT) or None
+            if problem := sensor_problem(self.hass, user_input.get(OPT_GRID_IMPORT), allow_energy=True):
+                errors[OPT_GRID_IMPORT] = problem
+            elif export and (problem := sensor_problem(self.hass, export, allow_energy=True)):
+                errors[OPT_GRID_EXPORT] = problem
+            elif export and export == user_input.get(OPT_GRID_IMPORT):
+                errors[OPT_GRID_EXPORT] = "same_sensor"
+            elif not user_input.get(OPT_GRID_CONSENT):
+                errors["base"] = "consent_required"
+            else:
+                self._data.update(
+                    {
+                        OPT_GRID_IMPORT: user_input[OPT_GRID_IMPORT],
+                        OPT_GRID_EXPORT: export,
+                        OPT_GRID_CONSENT: True,
+                    }
+                )
+                return await self._async_next("grid_sharing")
+        opts = self._opts
+        previous = self.config_entry.options
+        import_sensor, export_sensor = opts.get(OPT_GRID_IMPORT), opts.get(OPT_GRID_EXPORT)
+        if not import_sensor:
+            import_sensor, export_sensor = await async_suggest_grid_sensors(self.hass)
+        selector = EntitySelector(EntitySelectorConfig(domain="sensor", device_class=["power", "energy"]))
+        return self.async_show_form(
+            step_id="grid_sharing",
+            data_schema=vol.Schema(
+                {
+                    vol.Required(OPT_GRID_IMPORT, description=_suggested(import_sensor)): selector,
+                    vol.Optional(OPT_GRID_EXPORT, description=_suggested(export_sensor)): selector,
+                    vol.Required(
+                        OPT_GRID_CONSENT,
+                        default=bool(previous.get(OPT_GRID) and previous.get(OPT_GRID_CONSENT_AT)),
                     ): bool,
                 }
             ),
@@ -717,4 +770,10 @@ class GruenLichtOptionsFlow(OptionsFlow):
         else:
             data[OPT_LIVE_CONSENT_AT] = None
             data[OPT_LIVE_CONSENT] = False
+        if data.get(OPT_GRID):
+            if not previous.get(OPT_GRID) or not data.get(OPT_GRID_CONSENT_AT):
+                data[OPT_GRID_CONSENT_AT] = now
+        else:
+            data[OPT_GRID_CONSENT_AT] = None
+            data[OPT_GRID_CONSENT] = False
         return self.async_create_entry(data=data)
