@@ -149,7 +149,8 @@
           "buffering": "Will be resent",
           "other_session": "Other instance active",
           "rejected": "Rejected",
-          "withdrawn": "Ended"
+          "withdrawn": "Ended",
+          "waiting": "Waiting for the first quarter hour"
         }
       },
       "grid_sharing_result": {
@@ -160,7 +161,8 @@
           "buffering": "Will be resent",
           "other_session": "Other instance active",
           "rejected": "Rejected",
-          "withdrawn": "Ended"
+          "withdrawn": "Ended",
+          "waiting": "Waiting for the first quarter hour"
         }
       }
     }
@@ -169,7 +171,7 @@
     "step": {
       "init": {
         "title": "Permissions",
-        "description": "Choose which data flows between the energy community and Home Assistant. All consents are voluntary and can be withdrawn at any time. Before anything is saved, the last step shows what will be transmitted.\n\n**Quarter-hour and daily values** · receive only: Home Assistant fetches your values and the daily totals of the whole community and sends nothing for it.\n\n**Surplus preview** · receive only: Every 15 minutes Home Assistant fetches the community's preview until the end of tomorrow. It only contains totals of the whole community. The threshold decides from which surplus “EEG surplus now” is on.\n\n**Household profile** · for the community administration: Purpose: {purpose}. Who may see it: {recipients}. Transmitted per device: type, manufacturer, model, the Home Assistant integration it belongs to and key figures, plus your details on supply contracts and under “Other devices or notes”, the time of your consent, the integration version and the purpose – no measurements, no device names, no serial numbers. The household profile does not appear in “Meine Angaben”. If you turn the consent off, it is deleted.\n\n**Devices in “Meine Angaben”** · Meine Angaben: Enters into your “Meine Angaben” profile (member portal and app) which devices you have – PV system, battery, heat pump, electric vehicle – with power or capacity, marked “from Home Assistant”. This is a separate consent, independent of the household profile. Values you entered there yourself stay; if Home Assistant differs, you see a suggestion to accept. If you turn the consent off, the values stay and are no longer updated.\n\n**Share live generation** · community forecast: Per quarter hour the average power of your PV system and its size in kWp, so the community can estimate and forecast its generation better. No consumption. The community only uses the values as a total and keeps them for 13 months; if you turn the consent off, it deletes them.\n\n**Share live grid import** · community forecast: Per quarter hour the average of your grid import and, if present, your grid export, measured at the grid connection, so the community knows consumption earlier and can improve its preview. A separate consent, independent of live generation.\n\nThe community administration also sees which consents are enabled and which integration version is running.\n\nMore in the [energy community's privacy policy](https://eeg-gruenlicht.at/datenschutz).",
+        "description": "Choose which data flows between the energy community and Home Assistant. All consents are voluntary and can be withdrawn at any time. Before anything is saved, the last step shows what will be transmitted.\n\n**Quarter-hour and daily values** · receive only: Home Assistant fetches your values and the daily totals of the whole community and sends nothing for it.\n\n**Surplus preview** · receive only: Every 15 minutes Home Assistant fetches the community's preview until the end of tomorrow. It only contains totals of the whole community. The threshold decides from which surplus “EEG surplus now” is on.\n\n**Household profile** · for the community administration: Purpose: {purpose}. Who may see it: {recipients}. Transmitted per device: type, manufacturer, model, the Home Assistant integration it belongs to and key figures, plus your details on supply contracts and under “Other devices or notes”, the time of your consent, the integration version and the purpose – no measurements, no device names, no serial numbers. The household profile does not appear in “Meine Angaben”. If you turn the consent off, it is deleted.\n\n**Devices in “Meine Angaben”** · Meine Angaben: Enters into your “Meine Angaben” profile (member portal and app) which devices you have – PV system, battery, heat pump, electric vehicle – with power or capacity, marked “from Home Assistant”. This is a separate consent, independent of the household profile. Values you entered there yourself stay; if Home Assistant differs, you see a suggestion to accept. If you turn the consent off, the values stay and are no longer updated.\n\n**Share live generation** · community forecast: Per quarter hour the average power of your PV system and its size in kWp, so the community can estimate and forecast its generation better. No consumption. The community only uses the values as a total and keeps them for 13 months; if you turn the consent off, it deletes them.{grid}\n\nThe community administration also sees which consents are enabled and which integration version is running.\n\nMore in the [energy community's privacy policy](https://eeg-gruenlicht.at/datenschutz).",
         "data": {
           "import_energy": "Import quarter-hour and daily values · receive only",
           "forecast": "Fetch surplus preview · receive only",
@@ -288,11 +290,13 @@
         "data": {
           "grid_import_sensor": "Grid import at the grid connection",
           "grid_export_sensor": "Grid export at the grid connection (if present)",
-          "grid_consent": "I consent to Home Assistant sending these values to the energy community."
+          "grid_consent": "I consent to Home Assistant sending these values to the energy community.",
+          "grid_signed": "This sensor shows grid export as a negative value"
         },
         "data_description": {
           "grid_import_sensor": "Suggested from your energy dashboard if configured there.",
-          "grid_export_sensor": "Leave empty if you do not feed in."
+          "grid_export_sensor": "Leave empty if you do not feed in.",
+          "grid_signed": "For smart meters with a single power sensor: import positive, export negative. Leave the grid export field empty then."
         }
       },
       "summary": {
@@ -305,7 +309,9 @@
       "not_power_sensor": "Choose a sensor with power in W, kW or MW.",
       "no_statistics": "This sensor has no statistics in Home Assistant (state_class “measurement”). Without them there are no 5-minute values; choose another sensor.",
       "not_energy_sensor": "Choose a sensor with power (W, kW, MW) or energy (Wh, kWh, MWh).",
-      "same_sensor": "Grid import and grid export each need their own sensor."
+      "same_sensor": "Grid import and grid export each need their own sensor.",
+      "signed_needs_power": "A sensor for both directions must be a power sensor (W, kW), not an energy meter.",
+      "signed_with_export": "If the sensor shows export as negative, leave the grid export field empty."
     }
   },
   "selector": {

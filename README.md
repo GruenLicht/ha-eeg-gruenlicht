@@ -214,17 +214,17 @@ Der Sensor muss eine Leistung in W oder kW liefern und eine Statistik in Home As
 
 ## Live-Netzbezug teilen
 
-Diese Freigabe ist in Vorbereitung. Solange die EEG die Werte noch nicht annimmt, sendet Home Assistant nichts, auch wenn du sie einschaltest.
+Diese Freigabe ist in Vorbereitung. Der Schalter erscheint im Dialog erst, wenn die EEG die Werte annimmt.
 
 Mit dieser Freigabe erfährt die EEG früher als über die Zählerwerte des Netzbetreibers, wie viel Strom ihre Mitglieder aus dem Netz beziehen, und kann ihre Vorschau verbessern. Ziel ist **EEG-Prognose**. Die Freigabe ist unabhängig von der Live-Erzeugung; du kannst beide einzeln einschalten.
 
 1. Schalte im Dialog **Live-Netzbezug teilen · EEG-Prognose** ein.
-2. **Live-Netzbezug teilen:** Wähle den Sensor für den **Netzbezug am Netzanschluss** und, wenn du einspeist, den für die **Netzeinspeisung am Netzanschluss**. Hast du im Energie-Dashboard von Home Assistant einen Netzanschluss hinterlegt, schlägt der Dialog diese Sensoren vor. Setze den Haken bei der Einwilligung.
+2. **Live-Netzbezug teilen:** Wähle den Sensor für den **Netzbezug am Netzanschluss** und, wenn du einspeist, den für die **Netzeinspeisung am Netzanschluss**. Hat dein Smart Meter nur einen Leistungssensor, der den Bezug positiv und die Einspeisung negativ zeigt, wähle ihn als Netzbezug, setze den Haken bei **Dieser Sensor zeigt die Einspeisung als negativen Wert** und lass das Feld für die Netzeinspeisung leer. Hast du im Energie-Dashboard von Home Assistant einen Netzanschluss hinterlegt, schlägt der Dialog die Sensoren vor. Setze den Haken bei der Einwilligung.
 3. **Das wird übertragen:** prüfen und mit **Submit** speichern.
 
 Gemeint ist der Netzanschluss, also dein Smart Meter oder ein Zähler direkt dahinter, nicht der Hausverbrauch: Netzbezug ist, was nach dem Eigenverbrauch aus deiner Anlage noch aus dem Netz kommt. Geeignet sind Leistungssensoren in W oder kW (state_class „measurement“) und Energiezähler in kWh (state_class „total_increasing“), jeweils mit Statistik in Home Assistant; sonst weist der Dialog den Sensor ab. Netzbezug und Netzeinspeisung müssen verschiedene Sensoren sein.
 
-Übertragen wird je abgeschlossener Viertelstunde der Mittelwert in kW aus den 5-Minuten-Statistiken von Home Assistant: bei einem Leistungssensor der Mittelwert der Leistung, bei einem Energiezähler die Energie der Viertelstunde, umgerechnet in kW. Dazu kommt der Zeitpunkt deiner Einwilligung. Sonst nichts: keine Werte von vor deiner Einwilligung, keine Namen oder Kennungen der Sensoren. Home Assistant sendet alle 15 Minuten; ist die EEG nicht erreichbar, holt es bis zu 24 Stunden nach.
+Übertragen wird je abgeschlossener Viertelstunde der Mittelwert in kW aus den 5-Minuten-Statistiken von Home Assistant: bei einem Leistungssensor der Mittelwert der Leistung, bei einem Energiezähler die Energie der Viertelstunde, umgerechnet in kW. Bei einem Sensor für beide Richtungen zählen die positiven 5-Minuten-Werte zum Netzbezug und die negativen zur Netzeinspeisung. Dazu kommt der Zeitpunkt deiner Einwilligung. Sonst nichts: keine Werte von vor deiner Einwilligung, keine Namen oder Kennungen der Sensoren. Home Assistant sendet alle 15 Minuten; ist die EEG nicht erreichbar, holt es bis zu 24 Stunden nach.
 
 - Schaltest du die Freigabe ab oder entfernst du die Integration, löscht die EEG alle übermittelten Werte.
 - Teilt schon eine andere Home-Assistant-Instanz deines Mitgliedskontos den Netzbezug, sendet diese Instanz nichts und zeigt das im Sensor **Live-Netzbezug: Ergebnis**.
@@ -242,7 +242,7 @@ Home Assistant sucht in seiner Geräteliste nach Wechselrichtern, Batteriespeich
 
 Nach jeder neuen Meldung zeigt Home Assistant unter **Notifications** das Ergebnis: angenommen, teilweise angenommen (mit den abgelehnten Angaben) oder abgelehnt mit Grund, zum Beispiel „Für Stellvertreter-Konten nimmt die EEG keine Meldungen an.“ Auch das Löschen des Haushaltsprofils und das Ende einer Freigabe erscheinen dort. Der regelmäßige Abgleich ohne Änderung erzeugt keine neue Meldung.
 
-Dauerhaft steht das Ergebnis in den Diagnose-Sensoren **Haushaltsprofil: Ergebnis**, **Meine Angaben: Ergebnis**, **Live-Erzeugung: Ergebnis** und **Live-Netzbezug: Ergebnis**. War die EEG nicht erreichbar, zeigen sie **Fehlgeschlagen** bzw. **Wird nachgereicht**; Home Assistant versucht es nach etwa einer Stunde erneut, Live-Erzeugung und Live-Netzbezug beim nächsten Senden.
+Dauerhaft steht das Ergebnis in den Diagnose-Sensoren **Haushaltsprofil: Ergebnis**, **Meine Angaben: Ergebnis**, **Live-Erzeugung: Ergebnis** und **Live-Netzbezug: Ergebnis**. Nach deiner Einwilligung zeigen Live-Erzeugung und Live-Netzbezug **Wartet auf die erste Viertelstunde**, bis Home Assistant die erste abgeschlossene Viertelstunde gesendet hat. War die EEG nicht erreichbar, zeigen die Sensoren **Fehlgeschlagen** bzw. **Wird nachgereicht**; Home Assistant versucht es nach etwa einer Stunde erneut, Live-Erzeugung und Live-Netzbezug beim nächsten Senden.
 
 ## Diagnose-Datei
 

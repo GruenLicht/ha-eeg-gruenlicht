@@ -235,3 +235,15 @@ async def test_dialog_consent_and_withdrawal(hass: HomeAssistant, aioclient_mock
     assert [c for c in aioclient_mock.mock_calls if c[0] == "DELETE" and str(c[1]) == LIVE]
     entity_id = er.async_get(hass).async_get_entity_id("sensor", DOMAIN, "M-1_live_generation_result")
     assert hass.states.get(entity_id).state == "withdrawn"
+
+
+async def test_waiting_until_the_first_quarter_is_sent(hass: HomeAssistant, aioclient_mock) -> None:
+    hass.states.async_set("sensor.pv_power", "1200", {"unit_of_measurement": "W", "state_class": "measurement"})
+    entry = await _setup(hass, aioclient_mock, live_json={"accepted": 1, "rejected": []})
+    entity_id = er.async_get(hass).async_get_entity_id("sensor", DOMAIN, "M-1_live_generation_result")
+    assert hass.states.get(entity_id).state == "waiting"
+    with patch(MEANS, return_value=quarters("2030-12-01T10:00:00")), patch(NOTIFY):
+        await _live(entry).async_sync(now=utc("2030-12-01T10:18:00"))
+    entry.runtime_data.async_update_listeners()
+    await hass.async_block_till_done()
+    assert hass.states.get(entity_id).state == "active"

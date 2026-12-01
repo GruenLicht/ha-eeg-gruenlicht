@@ -17,7 +17,7 @@ from homeassistant.core import HomeAssistant
 from homeassistant.helpers import device_registry as dr, entity_registry as er
 
 from .const import CONF_FORECAST, CONF_IMPORT_ENERGY, CONF_SURPLUS_THRESHOLD, DOMAIN, VERSION
-from .grid import OPT_GRID, OPT_GRID_EXPORT, OPT_GRID_IMPORT
+from .grid import OPT_GRID, OPT_GRID_EXPORT, OPT_GRID_IMPORT, OPT_GRID_SIGNED
 from .live import OPT_LIVE, OPT_LIVE_KWP, OPT_LIVE_SENSOR
 from .profile import (
     all_devices,
@@ -151,6 +151,7 @@ async def async_get_config_entry_diagnostics(hass: HomeAssistant, entry: ConfigE
                 for role, key in (("import", OPT_GRID_IMPORT), ("export", OPT_GRID_EXPORT))
                 if options.get(key)
             },
+            "grid_one_sensor_both_directions": bool(options.get(OPT_GRID_SIGNED)),
         },
         "detected_devices": devices,
         "not_detected_devices": not_detected,

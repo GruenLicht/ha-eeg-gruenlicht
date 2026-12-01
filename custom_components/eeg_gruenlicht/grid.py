@@ -29,6 +29,7 @@ OPT_GRID_IMPORT = "grid_import_sensor"
 OPT_GRID_EXPORT = "grid_export_sensor"
 OPT_GRID_CONSENT = "grid_consent"
 OPT_GRID_CONSENT_AT = "grid_consent_at"
+OPT_GRID_SIGNED = "grid_signed"  # ein Leistungssensor: Bezug positiv, Einspeisung negativ
 
 
 def grid_configured(options: dict[str, Any]) -> bool:
@@ -61,6 +62,21 @@ class GridTransport:
 
 TRANSPORT = GridTransport()
 
+# Absatz im ersten Schritt des Dialogs; nur solange die Übertragung möglich ist.
+INIT_PARAGRAPH = {
+    "de": "\n\n**Live-Netzbezug teilen** · EEG-Prognose: Je Viertelstunde der Mittelwert deines Netzbezugs und, "
+          "wenn vorhanden, deiner Netzeinspeisung, gemessen am Netzanschluss, damit die EEG den Verbrauch früher "
+          "kennt und ihre Vorschau verbessern kann. Eigene Freigabe, unabhängig von der Live-Erzeugung.",
+    "en": "\n\n**Share live grid import** · community forecast: Per quarter hour the average of your grid import "
+          "and, if present, your grid export, measured at the grid connection, so the community knows consumption "
+          "earlier and can improve its preview. A separate consent, independent of live generation.",
+}
+
+
+def grid_available() -> bool:
+    """Die Freigabe erscheint im Dialog erst, wenn die EEG die Werte annimmt."""
+    return bool(TRANSPORT.ready)
+
 
 class GridReporter(QuarterSharingReporter):
     """Sendet die Viertelstunden-Mittelwerte am Netzanschluss bzw. beendet die Freigabe."""
@@ -80,10 +96,28 @@ class GridReporter(QuarterSharingReporter):
         return options[OPT_GRID_CONSENT_AT]
 
     def roles(self, options: dict[str, Any]) -> dict[str, str]:
+        if options.get(OPT_GRID_SIGNED):
+            return {"import": options[OPT_GRID_IMPORT], "export": f"{options[OPT_GRID_IMPORT]} (negativ)"}
         roles = {"import": options[OPT_GRID_IMPORT]}
         if options.get(OPT_GRID_EXPORT):
             roles["export"] = options[OPT_GRID_EXPORT]
         return roles
+
+    async def async_role_values(self, options: dict[str, Any], start: datetime,
+                                end: datetime) -> dict[str, dict[datetime, float | None]]:
+        if not options.get(OPT_GRID_SIGNED):
+            return await super().async_role_values(options, start, end)
+        # Ein Sensor für beide Richtungen: Bezug aus den positiven, Einspeisung aus den
+        # negativen 5-Minuten-Mittelwerten, je Viertelstunde gemittelt.
+        means = await self.async_quarter_means(options[OPT_GRID_IMPORT], start, end)
+
+        def part(values: list[float], sign: int) -> float | None:
+            return sum(max(0.0, sign * v) for v in values) / len(values) if len(values) >= 3 else None
+
+        return {
+            "import": {q: part(v, 1) for q, v in means.items()},
+            "export": {q: part(v, -1) for q, v in means.items()},
+        }
 
     def interval(self, quarter: datetime, values: dict[str, float]) -> dict[str, Any]:
         interval = {"start": zulu(quarter), "import_kw": values["import"]}
@@ -105,11 +139,12 @@ def _sensor(hass: HomeAssistant, statistic_id: Any) -> str | None:
     return None
 
 
-async def async_suggest_grid_sensors(hass: HomeAssistant) -> tuple[str | None, str | None]:
+async def async_suggest_grid_sensors(hass: HomeAssistant) -> tuple[str | None, str | None, bool]:
     """Netzbezug und Netzeinspeisung aus der Konfiguration des Energie-Dashboards vorschlagen.
 
-    Bevorzugt zwei Leistungssensoren (je Richtung), sonst die Energiezähler.
-    Ein einzelner Leistungssensor mit Vorzeichen eignet sich nicht.
+    Bevorzugt zwei Leistungssensoren (je Richtung), dann die Energiezähler, zuletzt
+    einen Leistungssensor für beide Richtungen (Bezug positiv). Der dritte Wert sagt,
+    ob es dieser eine Sensor mit Vorzeichen ist.
     """
     try:
         from homeassistant.components.energy.data import async_get_manager
@@ -117,23 +152,27 @@ async def async_suggest_grid_sensors(hass: HomeAssistant) -> tuple[str | None, s
         prefs = (await async_get_manager(hass)).data or {}
     except Exception:  # noqa: BLE001 - Energie-Dashboard nicht eingerichtet oder anders aufgebaut
         _LOGGER.debug("Energie-Dashboard nicht lesbar, kein Vorschlag für den Netzbezug")
-        return None, None
+        return None, None, False
+    signed: str | None = None
     for source in prefs.get("energy_sources") or []:
         if source.get("type") != "grid":
             continue
         # Bis 2026.10 hängen Leistung und Zähler in Listen („power“, „flow_from“, „flow_to“);
         # ab 2026.11 ist jeder Netzanschluss eine eigene Quelle mit den Feldern direkt daran.
-        configs = [p.get("power_config") or {} for p in source.get("power") or []]
-        configs.append(source.get("power_config") or {})
+        configs = [p.get("power_config") or {"stat_rate": p.get("stat_rate")} for p in source.get("power") or []]
+        configs.append(source.get("power_config") or {"stat_rate": source.get("stat_rate")})
         for config in configs:
             import_sensor = _sensor(hass, config.get("stat_rate_from"))
             if import_sensor:
-                return import_sensor, _sensor(hass, config.get("stat_rate_to"))
+                return import_sensor, _sensor(hass, config.get("stat_rate_to")), False
+            signed = signed or _sensor(hass, config.get("stat_rate"))
         flow_from = [_sensor(hass, f.get("stat_energy_from")) for f in source.get("flow_from") or []]
         flow_from.append(_sensor(hass, source.get("stat_energy_from")))
         flow_to = [_sensor(hass, f.get("stat_energy_to")) for f in source.get("flow_to") or []]
         flow_to.append(_sensor(hass, source.get("stat_energy_to")))
         import_sensor = next((s for s in flow_from if s), None)
         if import_sensor:
-            return import_sensor, next((s for s in flow_to if s), None)
-    return None, None
+            return import_sensor, next((s for s in flow_to if s), None), False
+    if signed:
+        return signed, None, True
+    return None, None, False

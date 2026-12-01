@@ -79,7 +79,10 @@ from .grid import (
     OPT_GRID_CONSENT_AT,
     OPT_GRID_EXPORT,
     OPT_GRID_IMPORT,
+    OPT_GRID_SIGNED,
+    INIT_PARAGRAPH as GRID_INIT_PARAGRAPH,
     async_suggest_grid_sensors,
+    grid_available,
 )
 from .sharing import sensor_problem
 from .live import (
@@ -409,8 +412,14 @@ class GruenLichtOptionsFlow(OptionsFlow):
     ) -> ConfigFlowResult:
         if user_input is not None:
             self._data.update(user_input)
+            if not grid_available():
+                # Ohne Übertragung keine Einwilligung: eine früher gespeicherte endet hier.
+                self._data[OPT_GRID] = False
             return await self._async_next("init")
         opts = self._opts
+        grid_fields: dict[Any, Any] = {}
+        if grid_available():
+            grid_fields[vol.Required(OPT_GRID, default=bool(opts.get(OPT_GRID, False)))] = bool
         return self.async_show_form(
             step_id="init",
             data_schema=vol.Schema(
@@ -427,10 +436,14 @@ class GruenLichtOptionsFlow(OptionsFlow):
                     vol.Required(OPT_REPORT, default=bool(opts.get(OPT_REPORT, False))): bool,
                     vol.Required(OPT_MEINE_ANGABEN, default=bool(opts.get(OPT_MEINE_ANGABEN, False))): bool,
                     vol.Required(OPT_LIVE, default=bool(opts.get(OPT_LIVE, False))): bool,
-                    vol.Required(OPT_GRID, default=bool(opts.get(OPT_GRID, False))): bool,
+                    **grid_fields,
                 }
             ),
-            description_placeholders={"purpose": PURPOSE, "recipients": RECIPIENTS},
+            description_placeholders={
+                "purpose": PURPOSE,
+                "recipients": RECIPIENTS,
+                "grid": GRID_INIT_PARAGRAPH[language(self.hass)] if grid_available() else "",
+            },
         )
 
     # --- Schritt 2: Geräte ------------------------------------------------------
@@ -692,8 +705,13 @@ class GruenLichtOptionsFlow(OptionsFlow):
         errors: dict[str, str] = {}
         if user_input is not None:
             export = user_input.get(OPT_GRID_EXPORT) or None
+            signed = bool(user_input.get(OPT_GRID_SIGNED))
             if problem := sensor_problem(self.hass, user_input.get(OPT_GRID_IMPORT), allow_energy=True):
                 errors[OPT_GRID_IMPORT] = problem
+            elif signed and sensor_problem(self.hass, user_input.get(OPT_GRID_IMPORT), allow_energy=False):
+                errors[OPT_GRID_IMPORT] = "signed_needs_power"
+            elif signed and export:
+                errors[OPT_GRID_EXPORT] = "signed_with_export"
             elif export and (problem := sensor_problem(self.hass, export, allow_energy=True)):
                 errors[OPT_GRID_EXPORT] = problem
             elif export and export == user_input.get(OPT_GRID_IMPORT):
@@ -705,6 +723,7 @@ class GruenLichtOptionsFlow(OptionsFlow):
                     {
                         OPT_GRID_IMPORT: user_input[OPT_GRID_IMPORT],
                         OPT_GRID_EXPORT: export,
+                        OPT_GRID_SIGNED: signed,
                         OPT_GRID_CONSENT: True,
                     }
                 )
@@ -715,11 +734,13 @@ class GruenLichtOptionsFlow(OptionsFlow):
         if user_input is not None:
             # Nach einem Fehler bleibt stehen, was das Mitglied gewählt hat.
             import_sensor, export_sensor = user_input.get(OPT_GRID_IMPORT), user_input.get(OPT_GRID_EXPORT)
+            signed = bool(user_input.get(OPT_GRID_SIGNED))
             consent = bool(user_input.get(OPT_GRID_CONSENT))
         else:
             import_sensor, export_sensor = opts.get(OPT_GRID_IMPORT), opts.get(OPT_GRID_EXPORT)
+            signed = bool(opts.get(OPT_GRID_SIGNED))
             if not import_sensor:
-                import_sensor, export_sensor = await async_suggest_grid_sensors(self.hass)
+                import_sensor, export_sensor, signed = await async_suggest_grid_sensors(self.hass)
         selector = EntitySelector(EntitySelectorConfig(domain="sensor", device_class=["power", "energy"]))
         return self.async_show_form(
             step_id="grid_sharing",
@@ -727,6 +748,7 @@ class GruenLichtOptionsFlow(OptionsFlow):
                 {
                     vol.Required(OPT_GRID_IMPORT, description=_suggested(import_sensor)): selector,
                     vol.Optional(OPT_GRID_EXPORT, description=_suggested(export_sensor)): selector,
+                    vol.Required(OPT_GRID_SIGNED, default=signed): bool,
                     vol.Required(OPT_GRID_CONSENT, default=consent): bool,
                 }
             ),

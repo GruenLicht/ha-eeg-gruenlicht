@@ -180,6 +180,11 @@ class QuarterSharingReporter:
         means = await self.async_quarter_means(entity_id, start, end)
         return {q: (sum(v) / len(v) if len(v) >= 3 else None) for q, v in means.items()}
 
+    async def async_role_values(self, options: dict[str, Any], start: datetime,
+                                end: datetime) -> dict[str, dict[datetime, float | None]]:
+        """Je Rolle die Mittelwerte in kW je Viertelstunde."""
+        return {role: await self._async_role_means(entity, start, end) for role, entity in self.roles(options).items()}
+
     def _intervals(self, per_role: dict[str, dict[datetime, float | None]], start: datetime, end: datetime,
                    now: datetime) -> tuple[list[dict[str, Any]], datetime]:
         """Fertige Viertelstunden ab start; dazu, bis wohin der Stand danach reicht."""
@@ -268,7 +273,7 @@ class QuarterSharingReporter:
             await self._store.async_save(self.data)
             return
 
-        per_role = {role: await self._async_role_means(entity, start, end) for role, entity in self.roles(options).items()}
+        per_role = await self.async_role_values(options, start, end)
         intervals, cursor = self._intervals(per_role, start, end, now)
         sent_until = start
         try:

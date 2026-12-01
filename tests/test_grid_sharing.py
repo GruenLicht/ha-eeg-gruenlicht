@@ -191,6 +191,8 @@ async def test_dialog_suggests_energy_dashboard_sensors(hass: HomeAssistant, aio
                      "entity_energy_price": None, "number_energy_price": None}],
     }]})
     entry = await _setup(hass, aioclient_mock, {"import_energy": False})
+    ready = patch.object(TRANSPORT, "ready", True)
+    ready.start()
 
     result = await hass.config_entries.options.async_init(entry.entry_id)
     result = await hass.config_entries.options.async_configure(
@@ -229,7 +231,8 @@ async def test_dialog_suggests_energy_dashboard_sensors(hass: HomeAssistant, aio
     assert entry.options["grid_consent_at"]
     assert entry.options["grid_import_sensor"] == "sensor.zaehler_bezug"
     entity_id = er.async_get(hass).async_get_entity_id("sensor", DOMAIN, "M-1_grid_sharing_result")
-    assert hass.states.get(entity_id).state == "not_enabled"  # Übertragung noch nicht nach Vertrag gefüllt
+    assert hass.states.get(entity_id).state == "waiting"  # eingewilligt, noch keine Viertelstunde gesendet
+    ready.stop()
 
 
 async def test_diagnostics_show_grid_without_sensor_ids(hass: HomeAssistant, aioclient_mock) -> None:
@@ -261,16 +264,27 @@ async def test_suggestion_from_grid_connection_format(hass: HomeAssistant) -> No
         return SimpleNamespace(data=prefs)
 
     with patch("homeassistant.components.energy.data.async_get_manager", manager):
-        assert await async_suggest_grid_sensors(hass) == ("sensor.bezug", "sensor.einspeisung")
+        assert await async_suggest_grid_sensors(hass) == ("sensor.bezug", "sensor.einspeisung", False)
         prefs["energy_sources"][1]["power_config"] = {"stat_rate_from": "sensor.grid_import_power",
                                                       "stat_rate_to": "sensor.grid_export_power"}
         _states(hass)
-        assert await async_suggest_grid_sensors(hass) == ("sensor.grid_import_power", "sensor.grid_export_power")
+        assert await async_suggest_grid_sensors(hass) == ("sensor.grid_import_power", "sensor.grid_export_power", False)
+        # Nur ein Leistungssensor mit Vorzeichen und keine Zähler: dieser, als Sensor für beide Richtungen
+        prefs["energy_sources"][1] = {"type": "grid", "power_config": {"stat_rate": "sensor.grid_import_power"}}
+        assert await async_suggest_grid_sensors(hass) == ("sensor.grid_import_power", None, True)
 
 
 async def test_dialog_keeps_choice_after_error(hass: HomeAssistant, aioclient_mock) -> None:
     _states(hass)
     entry = await _setup(hass, aioclient_mock, {"import_energy": False})
+    with patch.object(TRANSPORT, "ready", True):
+        result = await _grid_step_errors(hass, entry)
+    keys = {str(k): k for k in result["data_schema"].schema}
+    assert keys["grid_import_sensor"].description == {"suggested_value": "sensor.grid_import_power"}
+    assert keys["grid_export_sensor"].description == {"suggested_value": "sensor.grid_export_power"}
+
+
+async def _grid_step_errors(hass: HomeAssistant, entry):
     result = await hass.config_entries.options.async_init(entry.entry_id)
     result = await hass.config_entries.options.async_configure(
         result["flow_id"],
@@ -282,6 +296,69 @@ async def test_dialog_keeps_choice_after_error(hass: HomeAssistant, aioclient_mo
                             "grid_export_sensor": "sensor.grid_export_power", "grid_consent": False}
     )
     assert result["errors"] == {"base": "consent_required"}
-    keys = {str(k): k for k in result["data_schema"].schema}
-    assert keys["grid_import_sensor"].description == {"suggested_value": "sensor.grid_import_power"}
-    assert keys["grid_export_sensor"].description == {"suggested_value": "sensor.grid_export_power"}
+    return result
+
+
+async def test_hidden_until_the_contract_is_filled(hass: HomeAssistant, aioclient_mock) -> None:
+    """Ohne Übertragung kein Schalter und kein Absatz; eine gespeicherte Einwilligung endet beim Speichern."""
+    _states(hass)
+    entry = await _setup(hass, aioclient_mock)
+    result = await hass.config_entries.options.async_init(entry.entry_id)
+    assert "grid_sharing" not in {str(k) for k in result["data_schema"].schema}
+    assert result["description_placeholders"]["grid"] == ""
+    result = await hass.config_entries.options.async_configure(
+        result["flow_id"],
+        {"import_energy": False, "forecast": False, "report_profile": False, "meine_angaben": False,
+         "live_generation": False},
+    )
+    assert "The consent “Share live grid import” ends." in result["description_placeholders"]["summary"]
+    with patch(MEANS, return_value={}), patch(ENERGY, return_value={}):
+        await submit_summary(hass, result)
+        await hass.async_block_till_done(wait_background_tasks=True)
+    assert entry.options["grid_sharing"] is False
+    assert entry.options["grid_consent_at"] is None
+
+    with patch.object(TRANSPORT, "ready", True):
+        result = await hass.config_entries.options.async_init(entry.entry_id)
+    assert "grid_sharing" in {str(k) for k in result["data_schema"].schema}
+    assert "Share live grid import" in result["description_placeholders"]["grid"]
+
+
+async def test_one_sensor_for_both_directions(hass: HomeAssistant, aioclient_mock) -> None:
+    _states(hass)
+    options = {**OPTIONS, "grid_export_sensor": None, "grid_signed": True}
+    entry = await _setup(hass, aioclient_mock, options)
+    fake = FakeTransport()
+    # 5-Minuten-Mittelwerte: 1,2 kW Bezug, dann zweimal 0,6 kW Einspeisung
+    means = {utc("2030-12-01T10:00:00"): [1.2, -0.6, -0.6]}
+    with patch.object(GridReporter, "transport", fake), patch(MEANS, return_value=means):
+        await _grid(entry).async_sync(now=utc("2030-12-01T10:18:00"))
+    assert fake.puts[-1][1] == [{"start": "2030-12-01T10:00:00Z", "import_kw": 0.4, "export_kw": 0.4}]
+
+
+async def test_one_sensor_dialog_checks(hass: HomeAssistant, aioclient_mock) -> None:
+    _states(hass)
+    hass.states.async_set("sensor.zaehler", "1", {"unit_of_measurement": "kWh", "state_class": "total_increasing"})
+    entry = await _setup(hass, aioclient_mock, {"import_energy": False})
+    with patch.object(TRANSPORT, "ready", True):
+        result = await hass.config_entries.options.async_init(entry.entry_id)
+        result = await hass.config_entries.options.async_configure(
+            result["flow_id"],
+            {"import_energy": False, "forecast": False, "report_profile": False, "meine_angaben": False,
+             "live_generation": False, "grid_sharing": True},
+        )
+        result = await hass.config_entries.options.async_configure(
+            result["flow_id"], {"grid_import_sensor": "sensor.zaehler", "grid_signed": True, "grid_consent": True}
+        )
+        assert result["errors"] == {"grid_import_sensor": "signed_needs_power"}
+        result = await hass.config_entries.options.async_configure(
+            result["flow_id"], {"grid_import_sensor": "sensor.grid_import_power", "grid_signed": True,
+                                "grid_export_sensor": "sensor.grid_export_power", "grid_consent": True}
+        )
+        assert result["errors"] == {"grid_export_sensor": "signed_with_export"}
+        result = await hass.config_entries.options.async_configure(
+            result["flow_id"], {"grid_import_sensor": "sensor.grid_import_power", "grid_signed": True,
+                                "grid_consent": True}
+        )
+        assert "the grid export from the negative values of the same sensor" in \
+            result["description_placeholders"]["summary"]

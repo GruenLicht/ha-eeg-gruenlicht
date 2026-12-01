@@ -35,7 +35,8 @@ STATUSES = [NOT_ENABLED, ACCEPTED, PARTIALLY_ACCEPTED, REJECTED, FAILED, PENDING
 LIVE_ACTIVE = "active"              # zuletzt gesendet und angenommen
 LIVE_BUFFERING = "buffering"        # EEG nicht erreichbar, Werte werden nachgereicht
 LIVE_OTHER_SESSION = "other_session"  # eine andere Instanz hält die Freigabe
-LIVE_STATUSES = [NOT_ENABLED, LIVE_ACTIVE, LIVE_BUFFERING, LIVE_OTHER_SESSION, REJECTED, WITHDRAWN]
+LIVE_WAITING = "waiting"  # eingewilligt, die erste Viertelstunde ist noch nicht gesendet
+LIVE_STATUSES = [NOT_ENABLED, LIVE_WAITING, LIVE_ACTIVE, LIVE_BUFFERING, LIVE_OTHER_SESSION, REJECTED, WITHDRAWN]
 
 # Gründe, die das Plugin selbst kennt; alles andere wird so angezeigt, wie die API es nennt.
 REASON_PROXY = "proxy"

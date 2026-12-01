@@ -13,7 +13,7 @@ from typing import Any
 from homeassistant.core import HomeAssistant
 
 from .const import CONF_FORECAST, CONF_IMPORT_ENERGY
-from .grid import OPT_GRID, OPT_GRID_EXPORT, OPT_GRID_IMPORT
+from .grid import OPT_GRID, OPT_GRID_EXPORT, OPT_GRID_IMPORT, OPT_GRID_SIGNED, grid_available
 from .live import OPT_LIVE, OPT_LIVE_KWP, OPT_LIVE_SENSOR
 from .meine_angaben import build_fields
 from .profile import (
@@ -92,6 +92,7 @@ _T = {
         "live_off": "Live-Erzeugung: aus",
         "grid_on": "Live-Netzbezug: je Viertelstunde der Mittelwert des Netzbezugs aus „{imp}“{exp}, dazu der Zeitpunkt deiner Einwilligung. Keine Werte von vor deiner Einwilligung.",
         "grid_export": " und der Netzeinspeisung aus „{exp}“",
+        "grid_signed": " und der Netzeinspeisung aus den negativen Werten desselben Sensors",
         "grid_end": "Die Freigabe „Live-Netzbezug teilen“ endet.",
         "grid_off": "Live-Netzbezug: aus",
         "purpose_new": "Der Zweck des Haushaltsprofils ist erweitert: {purpose}. Mit **Submit** willigst du in den erweiterten Zweck ein.",
@@ -123,6 +124,7 @@ _T = {
         "live_off": "Live generation: off",
         "grid_on": "Live grid import: per quarter hour the average grid import of “{imp}”{exp}, plus the time of your consent. No values from before your consent.",
         "grid_export": " and the grid export of “{exp}”",
+        "grid_signed": " and the grid export from the negative values of the same sensor",
         "grid_end": "The consent “Share live grid import” ends.",
         "grid_off": "Live grid import: off",
         "purpose_new": "The purpose of the household profile has been extended: {purpose}. Select **Submit** to consent to the extended purpose.",
@@ -221,13 +223,17 @@ def _live(hass: HomeAssistant, options: dict[str, Any], previous: dict[str, Any]
         lines.append(t["live_on"].format(sensor=_name(hass, options.get(OPT_LIVE_SENSOR)),
                                          kwp=_num(options.get(OPT_LIVE_KWP) or 0, lang)))
     if not options.get(OPT_GRID):
-        lines.append(t["grid_end"] if previous.get(OPT_GRID) else t["grid_off"])
+        if previous.get(OPT_GRID):
+            lines.append(t["grid_end"])
+        elif grid_available():
+            lines.append(t["grid_off"])
     else:
         export = options.get(OPT_GRID_EXPORT)
-        lines.append(t["grid_on"].format(
-            imp=_name(hass, options.get(OPT_GRID_IMPORT)),
-            exp=t["grid_export"].format(exp=_name(hass, export)) if export else "",
-        ))
+        if options.get(OPT_GRID_SIGNED):
+            exp = t["grid_signed"]
+        else:
+            exp = t["grid_export"].format(exp=_name(hass, export)) if export else ""
+        lines.append(t["grid_on"].format(imp=_name(hass, options.get(OPT_GRID_IMPORT)), exp=exp))
     return lines
 
 

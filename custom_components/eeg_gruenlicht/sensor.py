@@ -17,7 +17,7 @@ from .entity import GruenLichtEntity
 from .grid import grid_configured
 from .live import live_configured
 from .profile import OPT_MEINE_ANGABEN, OPT_REPORT
-from .results import LIVE_STATUSES, NOT_ENABLED, STATUSES, WITHDRAWN
+from .results import LIVE_STATUSES, LIVE_WAITING, NOT_ENABLED, STATUSES, WITHDRAWN
 
 
 async def async_setup_entry(
@@ -222,8 +222,18 @@ class LiveResultSensor(GruenLichtEntity, SensorEntity):
             return None
         return result
 
+    def _waiting(self) -> bool:
+        """Eingewilligt, aber für diese Einwilligung ist noch nichts gesendet."""
+        live = self._reporter
+        if live is None or not live.ready() or not self._configured(dict(self.coordinator.config_entry.options)):
+            return False
+        result = live.result
+        return result is None or result.status in (NOT_ENABLED, WITHDRAWN)
+
     @property
     def native_value(self) -> str:
+        if self._waiting():
+            return LIVE_WAITING
         result = self._result()
         return result.status if result else NOT_ENABLED
 
@@ -231,7 +241,7 @@ class LiveResultSensor(GruenLichtEntity, SensorEntity):
     def extra_state_attributes(self) -> dict[str, Any]:
         live = self._reporter
         result = self._result()
-        if live is None or result is None:
+        if live is None or result is None or self._waiting():
             return {}
         return {
             "reason": result.reason,
