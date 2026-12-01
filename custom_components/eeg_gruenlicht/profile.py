@@ -236,7 +236,7 @@ def _serial(device: dr.DeviceEntry) -> str | None:
 
 
 def _device_domain(hass: HomeAssistant, device: dr.DeviceEntry) -> str | None:
-    for entry_id in device.config_entries:
+    for entry_id in device_entry_ids(device):
         entry = hass.config_entries.async_get_entry(entry_id)
         if entry is not None and entry.domain != DOMAIN:
             return entry.domain
@@ -289,6 +289,13 @@ def _merge(devices: list[DetectedDevice]) -> list[DetectedDevice]:
 
 
 
+def device_entry_ids(device: dr.DeviceEntry) -> list[str]:
+    """Zugehörige Integrationseinträge; ab Home Assistant 2026.11 genau einer (config_entry_id)."""
+    if hasattr(device, "config_entry_id"):
+        return [device.config_entry_id] if device.config_entry_id else []
+    return list(device.config_entries)
+
+
 def all_devices(dev_reg: dr.DeviceRegistry) -> list[dr.DeviceEntry]:
     """Alle Geräte; ab Home Assistant 2026.11 liefert die Geräteliste die Einträge direkt."""
     devices = dev_reg.devices
@@ -314,7 +321,7 @@ def detect_devices(
     for device in all_devices(dev_reg):
         if device.disabled_by or device.id in manual_types:
             continue
-        for entry_id in device.config_entries:
+        for entry_id in device_entry_ids(device):
             entry = hass.config_entries.async_get_entry(entry_id)
             if entry is None or entry.domain == DOMAIN:
                 continue

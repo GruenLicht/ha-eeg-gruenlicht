@@ -72,6 +72,7 @@ from .profile import (
     DEVICE_TYPES,
     consent_purpose,
     detect_devices,
+    device_entry_ids,
 )
 from .grid import (
     OPT_GRID,
@@ -458,7 +459,7 @@ class GruenLichtOptionsFlow(OptionsFlow):
                 continue
             keep = [
                 i for i in ([ids] if isinstance(ids, str) else ids or [])
-                if (device := dev_reg.async_get(i)) is not None and own not in device.config_entries
+                if (device := dev_reg.async_get(i)) is not None and own not in device_entry_ids(device)
             ]
             if keep:
                 manual[dtype] = keep

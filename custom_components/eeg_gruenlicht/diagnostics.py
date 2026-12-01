@@ -21,6 +21,7 @@ from .grid import OPT_GRID, OPT_GRID_EXPORT, OPT_GRID_IMPORT, OPT_GRID_SIGNED
 from .live import OPT_LIVE, OPT_LIVE_KWP, OPT_LIVE_SENSOR
 from .profile import (
     all_devices,
+    device_entry_ids,
     OPT_BATTERY_KWH,
     OPT_HAS_EV,
     OPT_HEAT_PUMP_KW,
@@ -97,9 +98,9 @@ async def async_get_config_entry_diagnostics(hass: HomeAssistant, entry: ConfigE
 
     not_detected: list[dict[str, Any]] = []
     for device in all_devices(dev_reg):
-        if device.id in known_ids or entry.entry_id in device.config_entries:
+        if device.id in known_ids or entry.entry_id in device_entry_ids(device):
             continue
-        for entry_id in device.config_entries:
+        for entry_id in device_entry_ids(device):
             config = hass.config_entries.async_get_entry(entry_id)
             if config is None or config.domain == DOMAIN:
                 continue
