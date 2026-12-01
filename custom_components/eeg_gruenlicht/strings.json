@@ -171,7 +171,7 @@
     "step": {
       "init": {
         "title": "Permissions",
-        "description": "Choose which data flows between the energy community and Home Assistant. All consents are voluntary and can be withdrawn at any time. Before anything is saved, the last step shows what will be transmitted.\n\n**Quarter-hour and daily values** · receive only: Home Assistant fetches your values and the daily totals of the whole community and sends nothing for it.\n\n**Surplus preview** · receive only: Every 15 minutes Home Assistant fetches the community's preview until the end of tomorrow. It only contains totals of the whole community. The threshold decides from which surplus “EEG surplus now” is on.\n\n**Household profile** · for the community administration: Purpose: {purpose}. Who may see it: {recipients}. Transmitted per device: type, manufacturer, model, the Home Assistant integration it belongs to and key figures, plus your details on supply contracts and under “Other devices or notes”, the time of your consent, the integration version and the purpose – no measurements, no device names, no serial numbers. The household profile does not appear in “Meine Angaben”. If you turn the consent off, it is deleted.\n\n**Devices in “Meine Angaben”** · Meine Angaben: Enters into your “Meine Angaben” profile (member portal and app) which devices you have – PV system, battery, heat pump, electric vehicle – with power or capacity, marked “from Home Assistant”. This is a separate consent, independent of the household profile. Values you entered there yourself stay; if Home Assistant differs, you see a suggestion to accept. If you turn the consent off, the values stay and are no longer updated.\n\n**Share live generation** · community forecast: Per quarter hour the average power of your PV system and its size in kWp, so the community can estimate and forecast its generation better. No consumption. The community only uses the values as a total and keeps them for 13 months; if you turn the consent off, it deletes them.{grid}\n\nThe community administration also sees which consents are enabled and which integration version is running.\n\nMore in the [energy community's privacy policy](https://eeg-gruenlicht.at/datenschutz).",
+        "description": "Choose which data flows between the energy community and Home Assistant. All consents are voluntary and can be withdrawn at any time. Before anything is saved, the last step shows what will be transmitted.\n\n**Quarter-hour and daily values** · receive only: Home Assistant fetches your values and the daily totals of the whole community and sends nothing for it.\n\n**Surplus preview** · receive only: Every 15 minutes Home Assistant fetches the community's preview until the end of tomorrow. It only contains totals of the whole community. The threshold decides from which surplus “EEG surplus now” is on. Until the community has enabled the preview, its sensors are unavailable; they appear by themselves once it is enabled.\n\n**Household profile** · for the community administration: Purpose: {purpose}. Who may see it: {recipients}. Transmitted per device: type, manufacturer, model, the Home Assistant integration it belongs to and key figures, plus your details on supply contracts and under “Other devices or notes”, the time of your consent, the integration version and the purpose – no measurements, no device names, no serial numbers. The household profile does not appear in “Meine Angaben”. If you turn the consent off, it is deleted.\n\n**Devices in “Meine Angaben”** · Meine Angaben: Enters into your “Meine Angaben” profile (member portal and app) which devices you have – PV system, battery, heat pump, electric vehicle – with power or capacity, marked “from Home Assistant”. This is a separate consent, independent of the household profile. Values you entered there yourself stay; if Home Assistant differs, you see a suggestion to accept. If you turn the consent off, the values stay and are no longer updated.\n\n**Share live generation** · community forecast: Per quarter hour the average power of your PV system and its size in kWp, so the community can estimate and forecast its generation better. No consumption. The community only uses the values as a total and keeps them for 13 months; if you turn the consent off, it deletes them.{grid}\n\nThe community administration also sees which consents are enabled and which integration version is running.\n\nMore in the [energy community's privacy policy](https://eeg-gruenlicht.at/datenschutz).",
         "data": {
           "import_energy": "Import quarter-hour and daily values · receive only",
           "forecast": "Fetch surplus preview · receive only",
@@ -183,7 +183,7 @@
         },
         "data_description": {
           "import_energy": "Home Assistant fetches the values, nothing is sent.",
-          "forecast": "Only totals of the whole community, nothing is sent. Off by default.",
+          "forecast": "Only totals of the whole community, nothing is sent. Unavailable until the community enables it. Off by default.",
           "surplus_threshold_kw": "Surplus of the whole community in kW, default 4 kW.",
           "report_profile": "Goes to the community administration, not to “Meine Angaben”.",
           "meine_angaben": "Only with this consent do the devices appear in “Meine Angaben”.",
@@ -307,9 +307,9 @@
     "tariff_type": {
       "options": {
         "fixed": "Fixed price",
-        "indexed": "Floater / indexed",
-        "dynamic": "Dynamic (hourly price)",
-        "other": "Other",
+        "indexed": "Floater (monthly index)",
+        "dynamic": "Dynamic (hourly or quarter-hourly price)",
+        "other": "Other model",
         "unknown": "I don't know"
       }
     }

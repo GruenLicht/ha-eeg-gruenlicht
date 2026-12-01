@@ -122,6 +122,7 @@ Die Vorschau zeigt, wann die ganze EEG voraussichtlich mehr Strom erzeugt, als i
 - **EEG-Überschuss jetzt**: an, wenn der erwartete Überschuss die Schwelle erreicht. Die Schwelle stellst du im ersten Schritt des Dialogs ein, Standard ist 4 kW.
 - **Nächstes Überschuss-Fenster**: Beginn des nächsten zusammenhängenden Zeitraums über der Schwelle, auch wenn er gerade läuft; Ende und erwartete kW stehen in den Attributen.
 - Ist die Vorschau gerade nicht erreichbar, gilt die zuletzt geholte weiter, bis sie abläuft. Gibt es keine Vorschau, sind die Sensoren nicht verfügbar.
+- Die EEG schaltet die Vorschau erst frei, wenn sie genau genug ist. Bis dahin zeigen die drei Sensoren **Nicht verfügbar**, auch wenn du die Vorschau eingeschaltet hast. Du musst nichts tun: Home Assistant fragt weiter alle 15 Minuten nach, und die Sensoren erscheinen, sobald die EEG die Vorschau freischaltet.
 
 **Noch eine Vorschau:** Wie genau sie ist, wird gerade ausgewertet. Für eine EEG, in die gerade viele Mitglieder gewechselt sind, können die Werte einige Wochen zu niedrig liegen, bis genug Messwerte der neuen Mitglieder vorliegen.
 

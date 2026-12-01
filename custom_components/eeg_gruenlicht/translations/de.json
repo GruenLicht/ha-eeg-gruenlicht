@@ -171,7 +171,7 @@
     "step": {
       "init": {
         "title": "Freigaben",
-        "description": "Lege fest, welche Daten zwischen der EEG und Home Assistant fließen. Alle Freigaben sind freiwillig und jederzeit widerrufbar. Bevor etwas gespeichert wird, zeigt der letzte Schritt, was übertragen wird.\n\n**Viertelstunden- und Tageswerte** · nur Empfang: Home Assistant holt deine Werte und die Tagessummen der ganzen EEG und sendet dafür nichts.\n\n**Überschuss-Vorschau** · nur Empfang: Home Assistant holt alle 15 Minuten die Vorschau der EEG bis Ende morgen. Sie enthält nur Summen der ganzen Gemeinschaft. Die Schwelle legt fest, ab welchem Überschuss „EEG-Überschuss jetzt“ an ist.\n\n**Haushaltsprofil** · für die EEG-Verwaltung: Zweck: {purpose}. Sehen dürfen es: {recipients}. Übertragen werden je Gerät Typ, Hersteller, Modell, die zuständige Home-Assistant-Integration und Kennwerte, dazu deine Angaben zu den Lieferverträgen und unter „Weitere Geräte oder Anmerkungen“, der Zeitpunkt deiner Freigabe, die Version der Integration und der Zweck – keine Messwerte, keine Gerätenamen, keine Seriennummern. Das Haushaltsprofil erscheint nicht in „Meine Angaben“. Schaltest du die Freigabe ab, wird es gelöscht.\n\n**Geräte in „Meine Angaben“** · Meine Angaben: Trägt in dein Profil „Meine Angaben“ (Mitgliederportal und App) ein, welche Geräte du hast – PV-Anlage, Batteriespeicher, Wärmepumpe, E-Auto – samt Leistung bzw. Kapazität, mit der Herkunft „aus Home Assistant“. Das ist eine eigene Freigabe, unabhängig vom Haushaltsprofil. Was du dort selbst eingetragen hast, bleibt; weicht Home Assistant ab, siehst du einen Vorschlag zum Übernehmen. Schaltest du die Freigabe ab, bleiben die Werte stehen und werden nicht mehr aktualisiert.\n\n**Live-Erzeugung teilen** · EEG-Prognose: Je Viertelstunde der Mittelwert der Leistung deiner PV-Anlage und ihre Größe in kWp, damit die EEG ihre Erzeugung besser schätzen und vorhersagen kann. Kein Verbrauch. Die EEG verwendet die Werte nur als Summe und bewahrt sie 13 Monate auf; schaltest du die Freigabe ab, löscht sie die Werte.{grid}\n\nDie Verwaltung der EEG sieht außerdem, welche Freigaben eingeschaltet sind und welche Version der Integration läuft.\n\nMehr dazu in der [Datenschutzerklärung der EEG](https://eeg-gruenlicht.at/datenschutz).",
+        "description": "Lege fest, welche Daten zwischen der EEG und Home Assistant fließen. Alle Freigaben sind freiwillig und jederzeit widerrufbar. Bevor etwas gespeichert wird, zeigt der letzte Schritt, was übertragen wird.\n\n**Viertelstunden- und Tageswerte** · nur Empfang: Home Assistant holt deine Werte und die Tagessummen der ganzen EEG und sendet dafür nichts.\n\n**Überschuss-Vorschau** · nur Empfang: Home Assistant holt alle 15 Minuten die Vorschau der EEG bis Ende morgen. Sie enthält nur Summen der ganzen Gemeinschaft. Die Schwelle legt fest, ab welchem Überschuss „EEG-Überschuss jetzt“ an ist. Solange die EEG die Vorschau noch nicht freigeschaltet hat, sind ihre Sensoren nicht verfügbar; sie erscheinen von selbst, sobald sie freigeschaltet ist.\n\n**Haushaltsprofil** · für die EEG-Verwaltung: Zweck: {purpose}. Sehen dürfen es: {recipients}. Übertragen werden je Gerät Typ, Hersteller, Modell, die zuständige Home-Assistant-Integration und Kennwerte, dazu deine Angaben zu den Lieferverträgen und unter „Weitere Geräte oder Anmerkungen“, der Zeitpunkt deiner Freigabe, die Version der Integration und der Zweck – keine Messwerte, keine Gerätenamen, keine Seriennummern. Das Haushaltsprofil erscheint nicht in „Meine Angaben“. Schaltest du die Freigabe ab, wird es gelöscht.\n\n**Geräte in „Meine Angaben“** · Meine Angaben: Trägt in dein Profil „Meine Angaben“ (Mitgliederportal und App) ein, welche Geräte du hast – PV-Anlage, Batteriespeicher, Wärmepumpe, E-Auto – samt Leistung bzw. Kapazität, mit der Herkunft „aus Home Assistant“. Das ist eine eigene Freigabe, unabhängig vom Haushaltsprofil. Was du dort selbst eingetragen hast, bleibt; weicht Home Assistant ab, siehst du einen Vorschlag zum Übernehmen. Schaltest du die Freigabe ab, bleiben die Werte stehen und werden nicht mehr aktualisiert.\n\n**Live-Erzeugung teilen** · EEG-Prognose: Je Viertelstunde der Mittelwert der Leistung deiner PV-Anlage und ihre Größe in kWp, damit die EEG ihre Erzeugung besser schätzen und vorhersagen kann. Kein Verbrauch. Die EEG verwendet die Werte nur als Summe und bewahrt sie 13 Monate auf; schaltest du die Freigabe ab, löscht sie die Werte.{grid}\n\nDie Verwaltung der EEG sieht außerdem, welche Freigaben eingeschaltet sind und welche Version der Integration läuft.\n\nMehr dazu in der [Datenschutzerklärung der EEG](https://eeg-gruenlicht.at/datenschutz).",
         "data": {
           "import_energy": "Viertelstunden- und Tageswerte übernehmen · nur Empfang",
           "forecast": "Überschuss-Vorschau abrufen · nur Empfang",
@@ -183,7 +183,7 @@
         },
         "data_description": {
           "import_energy": "Home Assistant holt die Werte, es wird nichts gesendet.",
-          "forecast": "Nur Summen der ganzen Gemeinschaft, es wird nichts gesendet. Standardmäßig aus.",
+          "forecast": "Nur Summen der ganzen Gemeinschaft, es wird nichts gesendet. Nicht verfügbar, bis die EEG sie freischaltet. Standardmäßig aus.",
           "surplus_threshold_kw": "Überschuss der ganzen EEG in kW, Standard 4 kW.",
           "report_profile": "Geht an die EEG-Verwaltung, nicht in „Meine Angaben“.",
           "meine_angaben": "Nur mit dieser Freigabe erscheinen die Geräte in „Meine Angaben“.",
@@ -307,9 +307,9 @@
     "tariff_type": {
       "options": {
         "fixed": "Fixpreis",
-        "indexed": "Floater / indexiert",
-        "dynamic": "Dynamisch (Stundenpreis)",
-        "other": "Sonstiges",
+        "indexed": "Floater (monatlicher Index)",
+        "dynamic": "Dynamisch (Stunden- oder Viertelstundenpreis)",
+        "other": "Anderes Modell",
         "unknown": "Weiß ich nicht"
       }
     }

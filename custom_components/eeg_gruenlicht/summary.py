@@ -56,11 +56,14 @@ TYPE_LABELS = {
            "air_conditioner": "Air conditioner"},
 }
 
+# Dieselben Texte wie in der Auswahl (translations, selector.tariff_type), in der App und im Katalog der API.
 _TARIFFS = {
-    "de": {"fixed": "Fixpreis", "indexed": "Floater / indexiert", "dynamic": "dynamisch",
-           "other": "Sonstiges", "unknown": "Art unbekannt"},
-    "en": {"fixed": "fixed price", "indexed": "indexed", "dynamic": "dynamic",
-           "other": "other", "unknown": "type unknown"},
+    "de": {"fixed": "Fixpreis", "indexed": "Floater (monatlicher Index)",
+           "dynamic": "Dynamisch (Stunden- oder Viertelstundenpreis)", "other": "Anderes Modell",
+           "unknown": "Weiß ich nicht"},
+    "en": {"fixed": "Fixed price", "indexed": "Floater (monthly index)",
+           "dynamic": "Dynamic (hourly or quarter-hourly price)", "other": "Other model",
+           "unknown": "I don't know"},
 }
 
 _ATTR_UNITS = {"pvPowerKwp": "kWp", "capacityKwh": "kWh", "powerKw": "kW", "chargingPowerKw": "kW"}

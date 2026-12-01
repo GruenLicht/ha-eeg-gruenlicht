@@ -139,7 +139,7 @@ async def test_options_flow_reports_and_withdraws(hass: HomeAssistant, aioclient
     summary = result["description_placeholders"]["summary"]
     assert "**for the community administration**" in summary
     assert "Inverter: Fronius GEN24/Tauro/Verto (9.8 kWp)" in summary
-    assert "Electricity supply: Wien Energie, Optima Garant, fixed price" in summary
+    assert "Electricity supply: Wien Energie, Optima Garant, Fixed price" in summary
     assert "Household profile: off" not in summary
     assert "Meine Angaben**\n- Off: nothing is entered." in summary
     await submit_summary(hass, result)
