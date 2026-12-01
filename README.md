@@ -120,7 +120,7 @@ Die Vorschau zeigt, wann die ganze EEG voraussichtlich mehr Strom erzeugt, als i
 
 - **EEG-Überschuss** (kW): erwarteter Überschuss in der laufenden Viertelstunde. Ein negativer Wert heißt, die EEG braucht mehr, als sie erzeugt. In den Attributen stehen Erzeugung, Verbrauch und das Verfahren der laufenden Viertelstunde sowie unter `forecast` die ganze Vorschau.
 - **EEG-Überschuss jetzt**: an, wenn der erwartete Überschuss die Schwelle erreicht. Die Schwelle stellst du im ersten Schritt des Dialogs ein, Standard ist 4 kW.
-- **Nächstes Überschuss-Fenster**: Beginn des nächsten zusammenhängenden Zeitraums über der Schwelle, auch wenn er gerade läuft; Ende und erwartete kW stehen in den Attributen.
+- **Nächstes Überschuss-Fenster**: Beginn des nächsten zusammenhängenden Zeitraums über der Schwelle, auch wenn er gerade läuft; Ende und erwartete kW stehen in den Attributen. Erreicht die Vorschau die Schwelle bis Ende morgen nicht, zeigt der Sensor **Unbekannt**.
 - Ist die Vorschau gerade nicht erreichbar, gilt die zuletzt geholte weiter, bis sie abläuft. Gibt es keine Vorschau, sind die Sensoren nicht verfügbar.
 - Die EEG schaltet die Vorschau erst frei, wenn sie genau genug ist. Bis dahin zeigen die drei Sensoren **Nicht verfügbar**, auch wenn du die Vorschau eingeschaltet hast. Du musst nichts tun: Home Assistant fragt weiter alle 15 Minuten nach, und die Sensoren erscheinen, sobald die EEG die Vorschau freischaltet.
 
@@ -217,13 +217,13 @@ Der Sensor muss eine Leistung in W oder kW liefern und eine Statistik in Home As
 
 Mit dieser Freigabe hilft dein Home Assistant der EEG, ihren aktuellen Verbrauch und Überschuss besser zu schätzen und vorherzusagen. Die Zählerwerte des Netzbetreibers treffen erst nach Tagen ein; deine Werte vergleicht die EEG später mit diesen Zählerwerten. Ziel ist **EEG-Prognose**. Die Freigabe ist unabhängig von der Live-Erzeugung; du kannst beide einzeln einschalten.
 
-Voraussetzung: Im Energie-Dashboard von Home Assistant (**Settings → Dashboards → Energy**) ist dein Netzanschluss mit einem Zähler für den Netzbezug eingetragen, als fortlaufender Zähler in kWh, und wenn du einspeist, auch mit einem für die Netzeinspeisung. Andere Sensoren verwendet die Freigabe nicht, auch keine Leistungssensoren. Fehlt dieser Zähler, lässt sich die Freigabe nicht einschalten, und der Dialog sagt dir, was fehlt.
+Voraussetzung: Im Energie-Dashboard von Home Assistant (**Settings → Dashboards → Energy**) ist dein Netzanschluss mit einem Zähler für den Netzbezug eingetragen, als fortlaufender Energiezähler (Wh, kWh oder MWh), und wenn du einspeist, auch mit einem für die Netzeinspeisung. Andere Sensoren verwendet die Freigabe nicht, auch keine Leistungssensoren. Fehlt dieser Zähler, lässt sich die Freigabe nicht einschalten, und der Dialog sagt dir, was fehlt.
 
 1. Schalte im Dialog **Live-Netzbezug teilen · EEG-Prognose** ein.
 2. **Live-Netzbezug teilen:** Der Dialog zeigt die Zähler aus deinem Energie-Dashboard. Setze den Haken bei der Einwilligung.
 3. **Das wird übertragen:** prüfen und mit **Submit** speichern.
 
-Übertragen wird je abgeschlossener Viertelstunde die bezogene und, wenn Home Assistant sie misst, die eingespeiste Energie, umgerechnet in kW (kWh mal 4), getrennt wie die Register deines Stromzählers und nicht miteinander verrechnet. Hast du für eine Richtung mehrere Zähler eingetragen, zum Beispiel für Hoch- und Niedertarif, zählen sie zusammen. Dazu kommt der Zeitpunkt deiner Einwilligung. Sonst nichts: keine Werte von vor deiner Einwilligung, keine Namen oder Kennungen der Zähler. Home Assistant sendet alle 15 Minuten; ist die EEG nicht erreichbar, holt es bis zu 24 Stunden nach.
+Übertragen wird je abgeschlossener Viertelstunde die bezogene und, wenn Home Assistant sie misst, die eingespeiste Energie, umgerechnet in kW (Energie in kWh mal 4), getrennt wie die Register deines Stromzählers und nicht miteinander verrechnet. Hast du für eine Richtung mehrere Zähler eingetragen, zum Beispiel für Hoch- und Niedertarif, zählen sie zusammen. Dazu kommt der Zeitpunkt deiner Einwilligung. Sonst nichts: keine Werte von vor deiner Einwilligung, keine Namen oder Kennungen der Zähler. Home Assistant sendet alle 15 Minuten; ist die EEG nicht erreichbar, holt es bis zu 24 Stunden nach.
 
 - Hast du bei der EEG mehrere Bezugszähler, misst Home Assistant aber nur einen, kannst du die Freigabe trotzdem einschalten; deine Werte gehen dann aber nicht in die Schätzung ein.
 - In der Mitgliederverwaltung sieht niemand deine einzelnen Werte, dort steht nur, ob die Freigabe eingeschaltet ist. Wie lange die EEG die Werte aufbewahrt, steht in der [Datenschutzerklärung der EEG](https://eeg-gruenlicht.at/datenschutz).

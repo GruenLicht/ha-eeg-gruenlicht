@@ -300,7 +300,7 @@
       "consent_required": "Without your consent Home Assistant sends nothing. Tick the box or turn the consent off in the first step.",
       "not_power_sensor": "Choose a sensor with power in W, kW or MW.",
       "no_statistics": "This sensor has no statistics in Home Assistant (state_class “measurement”). Without them there are no 5-minute values; choose another sensor.",
-      "no_grid_meters": "Live grid import needs a grid meter for grid import (cumulative, in kWh) in the energy dashboard; set it up under Settings → Dashboards → Energy."
+      "no_grid_meters": "Live grid import needs a grid meter for grid import (cumulative energy meter in Wh, kWh or MWh) in the energy dashboard; set it up under Settings → Dashboards → Energy."
     }
   },
   "selector": {

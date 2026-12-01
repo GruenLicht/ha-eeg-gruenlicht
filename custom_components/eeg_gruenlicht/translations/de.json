@@ -300,7 +300,7 @@
       "consent_required": "Ohne deine Einwilligung sendet Home Assistant nichts. Setze den Haken oder schalte die Freigabe im ersten Schritt ab.",
       "not_power_sensor": "Wähle einen Sensor mit einer Leistung in W, kW oder MW.",
       "no_statistics": "Dieser Sensor hat keine Statistik in Home Assistant (state_class „measurement“). Ohne sie gibt es keine 5-Minuten-Werte; wähle einen anderen Sensor.",
-      "no_grid_meters": "Für den Live-Netzbezug braucht Home Assistant im Energie-Dashboard einen Netz-Zähler für den Netzbezug (fortlaufend, in kWh); richte ihn unter Einstellungen → Dashboards → Energie ein."
+      "no_grid_meters": "Für den Live-Netzbezug braucht Home Assistant im Energie-Dashboard einen Netz-Zähler für den Netzbezug (fortlaufender Energiezähler in Wh, kWh oder MWh); richte ihn unter Einstellungen → Dashboards → Energie ein."
     }
   },
   "selector": {
