@@ -21,7 +21,7 @@ from typing import Any
 from homeassistant.components.recorder import get_instance
 from homeassistant.components.recorder.statistics import statistics_during_period
 from homeassistant.config_entries import ConfigEntry
-from homeassistant.core import HomeAssistant
+from homeassistant.core import CoreState, HomeAssistant
 from homeassistant.helpers.storage import Store
 from homeassistant.util import dt as dt_util
 
@@ -253,6 +253,11 @@ class QuarterSharingReporter:
                 self.data = {"signature": self.data.get("signature")}
                 await self._async_set(ReportResult(WITHDRAWN))
                 _LOGGER.info("%s: Freigabe beendet", self.label)
+            return
+        if self.hass.state is not CoreState.running:
+            # Beim Start von Home Assistant fehlen die Sensoren anderer Integrationen noch;
+            # die Werte holt der nächste Lauf (spätestens in 15 Minuten) nach.
+            _LOGGER.debug("%s: Home Assistant startet noch, Abgleich beim nächsten Lauf", self.label)
             return
 
         key = self.config_key(options)

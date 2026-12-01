@@ -248,3 +248,21 @@ async def test_waiting_until_the_first_quarter_is_sent(hass: HomeAssistant, aioc
     entry.runtime_data.async_update_listeners()
     await hass.async_block_till_done()
     assert hass.states.get(entity_id).state == "active"
+
+
+async def test_no_sync_while_home_assistant_starts(hass: HomeAssistant, aioclient_mock) -> None:
+    from homeassistant.core import CoreState
+
+    hass.states.async_set("sensor.pv_power", "1200", {"unit_of_measurement": "W", "state_class": "measurement"})
+    entry = await _setup(hass, aioclient_mock, live_json={"accepted": 1, "rejected": []})
+    hass.states.async_remove("sensor.pv_power")  # wie beim Start: Sensor noch nicht da
+    hass.set_state(CoreState.starting)
+    try:
+        with patch(MEANS, return_value=quarters("2030-12-01T10:00:00")) as fetch, \
+                patch("custom_components.eeg_gruenlicht.sharing._LOGGER.warning") as warning:
+            await _live(entry).async_sync(now=utc("2030-12-01T10:18:00"))
+    finally:
+        hass.set_state(CoreState.running)
+    fetch.assert_not_called()
+    warning.assert_not_called()
+    assert _puts(aioclient_mock) == []
