@@ -332,7 +332,7 @@ pip install pytest-homeassistant-custom-component
 pytest
 ```
 
-Die Tests laufen bei jedem Push und Pull Request auch auf GitHub.
+Die Tests laufen bei jedem Push und Pull Request auch auf GitHub, zweimal: in der Zeitzone der Testumgebung und in einer Zeitzone, in der schon der nächste Tag ist. Lokal geht das zweite mit `EEG_TEST_TIME_ZONE=Pacific/Kiritimati pytest`.
 
 ## Lizenz
 

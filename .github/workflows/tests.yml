@@ -10,6 +10,13 @@ permissions:
 jobs:
   pytest:
     runs-on: ubuntu-latest
+    strategy:
+      fail-fast: false
+      matrix:
+        time_zone: ["", "Pacific/Kiritimati"]
+    name: pytest ${{ matrix.time_zone || 'US/Pacific' }}
+    env:
+      EEG_TEST_TIME_ZONE: ${{ matrix.time_zone }}
     steps:
       - uses: actions/checkout@v4
       - uses: actions/setup-python@v5
@@ -20,4 +27,4 @@ jobs:
           python -m pip install --upgrade pip
           python -m pip install pytest-homeassistant-custom-component
       - name: Run tests
-        run: python -m pytest -q -p no:logging
+        run: python -m pytest -q

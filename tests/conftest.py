@@ -1,10 +1,32 @@
 """Gemeinsame Test-Fixtures."""
 
+import os
 from unittest.mock import patch
 
 import pytest
+from homeassistant.core_config import Config
 
 pytest_plugins = "pytest_homeassistant_custom_component"
+
+# Zeitzone der Test-Instanz von Home Assistant. Ohne Angabe US/Pacific wie in den Vorgaben
+# der Testumgebung. Mit EEG_TEST_TIME_ZONE (z. B. Pacific/Kiritimati) laufen die Tests in
+# einer Zeitzone, in der schon der nächste Tag ist; so fällt auf, wenn ein Test den Tag
+# aus der Zeitzone von Home Assistant nimmt statt aus der Wiener Zeit.
+TEST_TIME_ZONE = os.environ.get("EEG_TEST_TIME_ZONE")
+
+
+@pytest.fixture(autouse=True, scope="session")
+def test_time_zone():
+    if not TEST_TIME_ZONE:
+        yield
+        return
+    original = Config.async_set_time_zone
+
+    async def _set(self, time_zone_str: str) -> None:
+        await original(self, TEST_TIME_ZONE if time_zone_str == "US/Pacific" else time_zone_str)
+
+    with patch.object(Config, "async_set_time_zone", _set):
+        yield
 
 
 @pytest.fixture(autouse=True)
