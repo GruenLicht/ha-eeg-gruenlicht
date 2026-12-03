@@ -226,13 +226,13 @@ async def test_setup_backfills_and_diagnostics_show_state_without_key(hass: Home
     from homeassistant.helpers import entity_registry as er
     from homeassistant.util import dt as dt_util
 
-    from custom_components.eeg_gruenlicht.const import DOMAIN
+    from custom_components.eeg_gruenlicht.const import DOMAIN, TIMEZONE
 
     from custom_components.eeg_gruenlicht.diagnostics import async_get_config_entry_diagnostics
 
     from .test_receive import BASE, _setup
 
-    today = dt_util.now().date()
+    today = dt_util.now(dt_util.get_time_zone(TIMEZONE)).date()  # Wiener Kalendertag, wie die Integration
     aioclient_mock.get(f"{BASE}/energy/daily?scope=eeg", json=_recent("EEG-TEST", today=today))
     entry = await _setup(hass, aioclient_mock)
 
