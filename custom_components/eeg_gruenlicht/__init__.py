@@ -36,7 +36,8 @@ from .const import (
     VERSION,
 )
 from .coordinator import GruenLichtCoordinator
-from .daily import DAILY_INTERVAL, DailyValues
+from .daily import DAILY_INTERVAL, SCOPE_EEG, DailyValues
+from .eeg_history import EegHistory
 from .forecast import FORECAST_MINUTES, SurplusForecast
 from .grid import TRANSPORT as GRID_TRANSPORT, GridReporter, grid_configured
 from .live import LIVE_MINUTES, LiveGenerationReporter, live_configured
@@ -110,6 +111,9 @@ async def async_setup_entry(hass: HomeAssistant, entry: GruenLichtConfigEntry) -
     await grid.async_load()
     coordinator.grid = grid
     coordinator.daily = DailyValues(client) if import_enabled(entry) else None
+    history = EegHistory(hass, client, entry.entry_id)
+    await history.async_load()
+    coordinator.eeg_history = history
     coordinator.forecast = SurplusForecast(client) if forecast_enabled(entry) else None
 
     await hass.config_entries.async_forward_entry_setups(entry, PLATFORMS)
@@ -176,8 +180,13 @@ async def async_setup_entry(hass: HomeAssistant, entry: GruenLichtConfigEntry) -
         async def _async_daily(_now: datetime | None = None) -> None:
             try:
                 await daily.async_refresh()
+                coordinator.async_update_listeners()
+                # Verlauf der EEG-Tageswerte: nutzt die eben geholten 30 Tage, holt beim ersten Lauf nach.
+                await history.async_run(daily.data.get(SCOPE_EEG))
             except GruenLichtAuthError:
                 entry.async_start_reauth(hass)
+            except GruenLichtError as err:
+                _LOGGER.warning("Verlauf der Tageswerte der EEG nicht aktualisiert: %s", err)
             coordinator.async_update_listeners()
 
         entry.async_on_unload(async_track_time_interval(hass, _async_daily, DAILY_INTERVAL))
@@ -232,3 +241,5 @@ async def async_remove_entry(hass: HomeAssistant, entry: ConfigEntry) -> None:
         _LOGGER.info("Sitzung bei der EEG konnte nicht abgemeldet werden; im Portal trennen")
     importer = StatisticsImporter(hass, None, entry.data.get(CONF_MEMBER_ID, ""), entry.entry_id)  # type: ignore[arg-type]
     await importer.async_remove_store()
+    # Nur der Stand des Nachholens; die Statistiken selbst bleiben in Home Assistant.
+    await EegHistory(hass, None, entry.entry_id).async_remove_store()  # type: ignore[arg-type]

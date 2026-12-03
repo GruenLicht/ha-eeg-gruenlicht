@@ -13,6 +13,8 @@ from homeassistant.helpers.entity_platform import AddEntitiesCallback
 
 from .const import CONF_SURPLUS_THRESHOLD, DEFAULT_SURPLUS_THRESHOLD
 from .daily import DAILY_FIELDS, SCOPE_EEG, SCOPE_MEMBER
+from .eeg_history import NAMES as EEG_HISTORY_NAMES
+from .eeg_history import statistic_id as eeg_statistic_id
 from .entity import GruenLichtEntity
 from .grid import grid_configured
 from .live import live_configured
@@ -265,6 +267,7 @@ class DailySensor(GruenLichtEntity, SensorEntity):
         super().__init__(coordinator, f"{prefix}_{metric}")
         self._scope = scope
         self._field = field
+        self._metric = metric
 
     def _day(self) -> dict[str, Any] | None:
         daily = self.coordinator.daily
@@ -278,7 +281,12 @@ class DailySensor(GruenLichtEntity, SensorEntity):
     @property
     def extra_state_attributes(self) -> dict[str, Any]:
         day = self._day()
-        return {"date": day["date"]} if day else {}
+        attrs: dict[str, Any] = {"date": day["date"]} if day else {}
+        history = getattr(self.coordinator, "eeg_history", None)
+        if self._scope == SCOPE_EEG and history is not None and history.key and self._metric in EEG_HISTORY_NAMES:
+            # Name der Statistik mit dem Verlauf, für die Karte „Statistics graph“.
+            attrs["statistic_id"] = eeg_statistic_id(history.key, self._metric)
+        return attrs
 
 
 class DailyShareSensor(DailySensor):

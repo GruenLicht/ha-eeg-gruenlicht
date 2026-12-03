@@ -165,5 +165,19 @@ async def async_get_config_entry_diagnostics(hass: HomeAssistant, entry: ConfigE
             "daily_days": {scope: len((daily.data.get(scope) or {}).get("days") or []) for scope in daily.data} if daily else None,
             "forecast_available": forecast.valid() if forecast else None,
             "forecast_points": len(forecast.points()) if forecast else None,
+            "eeg_history": _history(getattr(coordinator, "eeg_history", None)),
         },
+    }
+
+
+def _history(history) -> dict[str, Any] | None:
+    """Stand des Verlaufs der EEG-Tageswerte, ohne Kennungen."""
+    if history is None:
+        return None
+    data = history.data or {}
+    return {
+        "active": bool(data.get("eeg")),
+        "covered_until": data.get("cursor"),
+        "refreshed": data.get("refreshed"),
+        "skipped_reason": data.get("skipped_reason"),
     }

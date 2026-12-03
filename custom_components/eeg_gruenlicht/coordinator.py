@@ -36,6 +36,7 @@ class GruenLichtCoordinator(DataUpdateCoordinator[dict[str, Any]]):
         self.grid = None  # GridReporter
         self.daily = None  # DailyValues (mit dem Import der Viertelstundenwerte)
         self.forecast = None  # SurplusForecast
+        self.eeg_history = None  # EegHistory (Verlauf der Tageswerte der ganzen EEG)
 
     async def _async_update_data(self) -> dict[str, Any]:
         try:

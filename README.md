@@ -9,7 +9,7 @@ Die Teilnahme ist freiwillig. Die Verbindung geht immer von deinem Home Assistan
 | Bereich | Inhalt | Status |
 | --- | --- | --- |
 | Verbindung | Kopplung mit dem Mitgliedskonto; Energiegemeinschaft, Mitgliedsnummer, Rolle, Zählpunkte und Verbindungsstatus als Sensoren | verfügbar |
-| Viertelstunden- und Tageswerte | Viertelstundenwerte der EEG als Langzeitstatistik; Tageswerte des letzten vollständigen Tages für dich und für die ganze EEG, mit Anteil aus der EEG | verfügbar, nur Empfang, abschaltbar |
+| Viertelstunden- und Tageswerte | Viertelstundenwerte der EEG als Langzeitstatistik; Tageswerte des letzten vollständigen Tages für dich und für die ganze EEG, mit Anteil aus der EEG; Tageswerte der ganzen EEG als Verlauf (ab 0.6.0) | verfügbar, nur Empfang, abschaltbar |
 | Überschuss-Vorschau | Vorschau der ganzen EEG bis Ende morgen: „EEG-Überschuss“, „EEG-Überschuss jetzt“ und „Nächstes Überschuss-Fenster“ | verfügbar ab 0.5.0, nur Empfang, standardmäßig aus |
 | Haushaltsprofil | nach Freigabe an die EEG-Verwaltung: erkannte Geräte, ergänzende Angaben und Lieferverträge | verfügbar, standardmäßig aus |
 | Meine Angaben | Geräte in „Meine Angaben“ eintragen: PV-Anlage, Batteriespeicher, Wärmepumpe und E-Auto mit Leistung bzw. Kapazität; eigene Freigabe | verfügbar ab 0.4.0, standardmäßig aus |
@@ -112,7 +112,35 @@ Mit den Viertelstundenwerten holt Home Assistant alle 12 Stunden auch die Tagesw
 - Für dich: **Verbrauch**, **Bezug aus der EEG**, **Bezug aus dem Netz**, **Erzeugung**, **Einspeisung in die EEG**, **Einspeisung ins Netz** (jeweils „letzter Tag“, in kWh) und **Anteil aus der EEG** in Prozent.
 - Für die ganze EEG: dieselben Werte mit „EEG gesamt:“ davor.
 - Gab es an dem Tag keinen Verbrauch, ist der Anteil „unbekannt“, nicht 0.
-- Die Tageswerte sind keine Zähler und gehen nicht in die Langzeitstatistik. Für Verläufe nimm die Viertelstundenwerte.
+- Die Sensoren selbst sind keine Zähler und zeigen immer nur den letzten vollständigen Tag. Für den Verlauf deiner eigenen Werte nimm die Viertelstundenwerte, für den Verlauf der ganzen EEG die Statistiken im nächsten Abschnitt.
+
+### Verlauf der ganzen EEG (ab 0.6.0)
+
+Die Tageswerte der ganzen EEG speichert Home Assistant zusätzlich als Langzeitstatistik, ein Wert je Tag. Es sind sechs Statistiken mit den Namen „EEG GrünLicht EEG gesamt: Verbrauch“, „… Bezug aus der EEG“, „… Bezug aus dem Netz“, „… Erzeugung“, „… Einspeisung in die EEG“ und „… Einspeisung ins Netz“, jeweils in kWh. Den Anteil aus der EEG gibt es nur als Sensor, nicht als Verlauf.
+
+- Beim ersten Mal holt Home Assistant die Tageswerte der EEG der letzten 12 Monate nach, soweit die EEG sie hat. Dafür fragt es in Abschnitten zu höchstens 62 Tagen nacheinander ab, mit einer Pause von 30 Sekunden dazwischen; das dauert einmalig etwa drei Minuten. Wird es dabei unterbrochen, etwa durch einen Neustart oder weil die EEG gerade nicht erreichbar ist, setzt es später an derselben Stelle fort.
+- Danach braucht der Verlauf keine eigenen Abfragen: Home Assistant übernimmt die Tageswerte, die es ohnehin alle 12 Stunden für die letzten 30 Tage holt. Ein verspäteter oder korrigierter Tag in diesem Zeitraum ersetzt den bisherigen Wert, und die Summen aller späteren Tage stimmen wieder.
+- Es stehen nur vollständige Tage in der Statistik, jeweils mit Beginn um Mitternacht (österreichische Zeit), auch an den Tagen der Zeitumstellung.
+- Die Namen der Statistiken enthalten die Kennung deiner EEG. Den vollständigen Namen findest du bei den Sensoren „EEG gesamt: …“ unter den Attributen bei `statistic_id`.
+
+Diese Vorlage für die Karte **Statistics graph** zeigt die letzten 12 Monate als Monatssäulen:
+
+```yaml
+type: statistics-graph
+title: EEG gesamt
+chart_type: bar
+period: month
+days_to_show: 365
+stat_types:
+  - change
+entities:
+  - eeg_gruenlicht:eeg_KENNUNG_consumption
+  - eeg_gruenlicht:eeg_KENNUNG_from_eeg
+  - eeg_gruenlicht:eeg_KENNUNG_production
+  - eeg_gruenlicht:eeg_KENNUNG_to_eeg
+```
+
+Ersetze `KENNUNG` wie oben beschrieben und füge die Karte im Dashboard über **Add card → Manual** ein. Für Tagessäulen nimm `period: day` und zum Beispiel `days_to_show: 30`. Auch diese Werte gehören nicht ins Energie-Dashboard: Es sind Summen der ganzen EEG, nicht dein Haushalt.
 
 ## Überschuss-Vorschau der EEG
 
@@ -257,8 +285,8 @@ Im Dialog schaltest du jede Freigabe unabhängig von den anderen ein oder aus.
 - **Geräte in „Meine Angaben“ abschalten:** Die Freigabe endet. Die zuletzt gemeldeten Angaben bleiben in „Meine Angaben“ stehen, Home Assistant aktualisiert sie aber nicht mehr. Ändern oder löschen kannst du sie dort selbst.
 - **Live-Erzeugung abschalten:** Die EEG löscht alle übermittelten Werte.
 - **Live-Netzbezug abschalten:** Die EEG löscht alle übermittelten Werte.
-- **Viertelstunden- und Tageswerte oder Überschuss-Vorschau abschalten:** Home Assistant holt nichts mehr. Bereits übernommene Viertelstundenwerte bleiben in der Statistik deines Home Assistant.
-- **Integration entfernen:** Home Assistant löscht zuerst ein gemeldetes Haushaltsprofil bei der EEG, beendet die Freigaben für „Meine Angaben“ (die Angaben bleiben dort stehen) und für Live-Erzeugung und Live-Netzbezug und meldet zuletzt die Verbindung ab. Die übernommenen Viertelstundenwerte bleiben in der Statistik deines Home Assistant.
+- **Viertelstunden- und Tageswerte oder Überschuss-Vorschau abschalten:** Home Assistant holt nichts mehr. Bereits übernommene Viertelstundenwerte und der Verlauf der ganzen EEG bleiben in der Statistik deines Home Assistant. Schaltest du die Werte wieder ein, setzt Home Assistant den Verlauf fort und füllt die Lücke auf.
+- **Integration entfernen:** Home Assistant löscht zuerst ein gemeldetes Haushaltsprofil bei der EEG, beendet die Freigaben für „Meine Angaben“ (die Angaben bleiben dort stehen) und für Live-Erzeugung und Live-Netzbezug und meldet zuletzt die Verbindung ab. Die übernommenen Viertelstundenwerte und der Verlauf der ganzen EEG bleiben in der Statistik deines Home Assistant; entfernen kannst du sie dort selbst. Richtest du die Integration in derselben EEG wieder ein, schreibt Home Assistant den Verlauf der EEG in derselben Statistik weiter und holt dafür einmal die letzten 12 Monate erneut ab.
 - **Verbindung im Mitgliederportal trennen:** Im Mitgliederportal siehst du die Verbindung „Home Assistant“ in deiner Geräteliste und kannst sie dort jederzeit trennen. Dabei löscht die EEG sofort ein gemeldetes Haushaltsprofil. Home Assistant fragt danach nach einem neuen Kurzcode.
 - **Verbindung abgelaufen:** Eine Verbindung läuft ab, wenn sich Home Assistant 30 Tage lang nicht bei der EEG gemeldet hat, spätestens aber nach 180 Tagen. Dann fragt Home Assistant nach einem neuen Kurzcode. Die Freigabe für „Meine Angaben“ endet dadurch derzeit nicht.
 - **Neuer Kurzcode:** Deine Einstellungen im Dialog bleiben erhalten. Mit der neuen Verbindung meldet Home Assistant wieder, was eingeschaltet ist. Willst du eine Freigabe beenden, während Home Assistant nach einem neuen Kurzcode fragt, gib zuerst den neuen Kurzcode ein und schalte die Freigabe dann ab.
@@ -280,11 +308,12 @@ Was dabei mit deinen Statistiken geschieht:
 - Die Namen der Statistiken enthalten die Kennung deines Mitgliedsdatensatzes. Die bisherigen Statistiken bleiben unverändert in Home Assistant erhalten, bekommen aber keine neuen Werte mehr.
 - Nach der Neueinrichtung legt Home Assistant neue Statistiken unter der neuen Kennung an und holt die Werte nach, soweit die EEG sie für den neuen Datensatz hat.
 - In eigenen Dashboards und Karten tauschst du die alte Kennung gegen die neue aus. Die neuen Namen stehen beim Sensor **Viertelstundenwerte bis** unter `statistic_ids`.
+- Der Verlauf der ganzen EEG hängt an der Kennung der EEG, nicht an deinem Mitgliedsdatensatz. Bleibst du in derselben EEG, geht er in denselben Statistiken weiter. Wechselst du in eine andere EEG, beginnt Home Assistant neue Statistiken für die neue EEG und holt deren letzte 12 Monate nach; die Statistiken der bisherigen EEG bleiben unverändert stehen.
 - Brauchst du die alten Statistiken nicht mehr, kannst du sie in Home Assistant selbst entfernen; die Integration löscht sie nicht.
 
 ## Datenschutz
 
-- Home Assistant holt nur die Daten deines eigenen Mitgliedskontos (alle 30 Minuten die Mitgliedsdaten, alle 12 Stunden die Viertelstunden- und Tageswerte der letzten 30 Tage) sowie Summen der ganzen EEG (Tageswerte und Überschuss-Vorschau). Diese Daten bleiben in deinem Home Assistant, die Integration gibt sie nicht weiter.
+- Home Assistant holt nur die Daten deines eigenen Mitgliedskontos (alle 30 Minuten die Mitgliedsdaten, alle 12 Stunden die Viertelstunden- und Tageswerte der letzten 30 Tage) sowie Summen der ganzen EEG (Tageswerte und Überschuss-Vorschau), ohne Bezug zu einzelnen Mitgliedern. Die Tageswerte der ganzen EEG holt Home Assistant beim ersten Mal einmalig für bis zu 12 Monate zurück und speichert sie als Verlauf. Diese Daten bleiben in deinem Home Assistant, die Integration gibt sie nicht weiter.
 - An die EEG geht, was für die Verbindung nötig ist: der öffentliche Teil eines eigenen Geräteschlüssels, die Gerätebezeichnung „Home Assistant (EEG GrünLicht \<Version\>)“ mit der Version zum Zeitpunkt der Kopplung und der Zeitpunkt der letzten Abfrage. Bei jedem Start und einmal täglich meldet die Integration außerdem ihre aktuelle Version, welche Freigaben eingeschaltet sind und dass sie keine Geräte steuert.
 - Die Verwaltung der EEG, also der Vorstand und von ihm mit der Verwaltung beauftragte Personen, sieht in der Mitgliederliste je Verbindung: Gerätebezeichnung, Version, seit wann die Verbindung besteht, den letzten Kontakt, ob sie aktiv ist, welche Freigaben eingeschaltet sind und, wenn du das Haushaltsprofil meldest, das Datum der letzten Meldung. Den Inhalt des Haushaltsprofils zeigt die Mitgliederliste nicht.
 - Das Haushaltsprofil geht nur nach deiner Freigabe an die EEG. Lieferant und Tarif daraus sehen Administratoren der EEG-Verwaltung in einer Auswertung der Tarife. Schaltest du die Freigabe ab, wird das Profil gelöscht.
