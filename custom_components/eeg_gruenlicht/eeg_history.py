@@ -10,6 +10,8 @@ eingetragen zu Beginn des Tages (Mitternacht Wiener Zeit, auch an den Tagen mit 
 - Beim ersten Lauf holt die Integration bis zu 12 Monate nach, in Abschnitten zu
   höchstens 62 Tagen, einen nach dem anderen mit Pause. Bei einem Fehler hält sie an und
   setzt beim nächsten Lauf (auch nach einem Neustart) an derselben Stelle fort.
+- Tage ohne vollständige Werte (complete: false), auch die Tage mit Nullen vor dem ersten
+  Tag mit Werten der EEG, lässt sie aus; die Reihe beginnt mit dem ersten vollständigen Tag.
 - Danach nimmt sie bei jedem Lauf die letzten 30 Tage aus dem Abruf der Tageswerte neu
   und baut die Summen ab dem Tag davor neu auf. So stimmen die Summen aller späteren Tage,
   wenn ein früherer Tag korrigiert wird oder verspätet vollständig wird.
@@ -56,15 +58,15 @@ NAMES = {
     "to_grid": "Einspeisung ins Netz",
 }
 
-# Feld der Antwort von GET /energy/daily?scope=eeg mit der Kennung der EEG.
-# Der Vertrag dazu steht noch aus; solange es nicht gesetzt ist, legt die Integration
-# keine Statistik an (siehe eeg_key).
-EEG_KEY_FIELD: str | None = None
+# Feld der Antwort von GET /energy/daily?scope=eeg mit der Kennung der EEG: stabil je EEG,
+# ohne Bezug zu Mitgliedern. Fehlt es (ältere Schnittstelle) oder ist es null (keiner EEG
+# zugeordnet), legt die Integration keine Statistik an.
+EEG_KEY_FIELD = "eegKey"
 
 
 def eeg_key(response: dict[str, Any] | None) -> str | None:
     """Kennung der EEG aus der Antwort der Tageswerte; None, solange sie nicht bekannt ist."""
-    if not EEG_KEY_FIELD or not isinstance(response, dict):
+    if not isinstance(response, dict):
         return None
     value = response.get(EEG_KEY_FIELD)
     return str(value) if value not in (None, "") else None
@@ -177,8 +179,13 @@ class EegHistory:
                 await self._async_save()
                 return
             else:
-                if eeg_key(response) not in (None, key):
-                    _LOGGER.warning("Tageswerte einer anderen EEG erhalten, Nachholen angehalten")
+                if eeg_key(response) != key:
+                    # Kennung hat sich geändert oder fehlt: nichts vermischen. Stand verwerfen;
+                    # der nächste Lauf beginnt mit der Kennung, die er dann bekommt, eine neue Reihe.
+                    _LOGGER.warning("Kennung der EEG hat sich beim Nachholen geändert, Nachholen abgebrochen")
+                    self.data = {}
+                    self._carry = None
+                    await self._async_save()
                     return
                 await self._async_write(key, cursor, end, complete_days(response))
             cursor = end + timedelta(days=1)
