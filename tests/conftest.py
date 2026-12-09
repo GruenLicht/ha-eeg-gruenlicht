@@ -1,5 +1,6 @@
 """Gemeinsame Test-Fixtures."""
 
+import logging
 import os
 from unittest.mock import patch
 
@@ -7,6 +8,11 @@ import pytest
 from homeassistant.core_config import Config
 
 pytest_plugins = "pytest_homeassistant_custom_component"
+
+# Die Testumgebung schaltet beim Laden alle Meldungen ab INFO ein, auch jede Datenbankabfrage.
+# Hier nur Warnungen und Fehler zeigen, damit die Ausgabe der Tests lesbar bleibt.
+logging.getLogger().setLevel(logging.WARNING)
+logging.getLogger("sqlalchemy.engine").setLevel(logging.WARNING)
 
 # Zeitzone der Test-Instanz von Home Assistant. Ohne Angabe US/Pacific wie in den Vorgaben
 # der Testumgebung. Mit EEG_TEST_TIME_ZONE (z. B. Pacific/Kiritimati) laufen die Tests in
