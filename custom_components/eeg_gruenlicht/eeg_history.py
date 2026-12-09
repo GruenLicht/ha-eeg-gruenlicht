@@ -49,6 +49,12 @@ LOOKBACK_FOR_SUM = 400    # so weit zurück sucht die Integration die Summe vor 
 
 STORE_VERSION = 1
 
+# Stand der Regeln, nach denen der Verlauf aufgebaut ist. Wird er erhöht, baut jede
+# Installation ihren Verlauf einmal neu auf: Statistik leeren, 12 Monate neu holen.
+# 2: Die Schnittstelle meldet Tage nach einer strengeren Regel als vollständig; Tage,
+#    die vorher als unvollständig fehlten, kommen dazu, andere fallen heraus.
+HISTORY_REVISION = 2
+
 NAMES = {
     "consumption": "Verbrauch",
     "from_eeg": "Bezug aus der EEG",
@@ -150,8 +156,17 @@ class EegHistory:
             return
         if key != self.key:
             # Erster Lauf oder andere EEG: neue Reihe, Nachholen von vorn.
-            self.data = {"eeg": key, "cursor": None}
+            self.data = {"eeg": key, "cursor": None, "revision": HISTORY_REVISION}
             self._carry = None
+        elif self.data.get("revision", 1) < HISTORY_REVISION:
+            # Einmal neu aufbauen: bisherige Einträge löschen (auch Tage, die nach der neuen
+            # Regel nicht mehr vollständig sind) und die 12 Monate neu holen. Der Stand wird
+            # sofort gespeichert, damit ein unterbrochener Neuaufbau nicht noch einmal löscht.
+            _LOGGER.info("Verlauf der Tageswerte der EEG wird einmal neu aufgebaut")
+            get_instance(self.hass).async_clear_statistics(list(self.ids(key).values()))
+            self.data = {"eeg": key, "cursor": None, "revision": HISTORY_REVISION}
+            self._carry = None
+            await self._async_save()
         cursor = self.cursor or today - timedelta(days=HISTORY_DAYS - 1)
         refresh_from = today - timedelta(days=REFRESH_DAYS - 1)
 

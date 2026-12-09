@@ -180,4 +180,5 @@ def _history(history) -> dict[str, Any] | None:
         "covered_until": data.get("cursor"),
         "refreshed": data.get("refreshed"),
         "skipped_reason": data.get("skipped_reason"),
+        "revision": data.get("revision"),
     }

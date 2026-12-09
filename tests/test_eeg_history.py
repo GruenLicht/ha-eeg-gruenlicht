@@ -299,3 +299,68 @@ async def test_setup_backfills_and_diagnostics_show_state_without_key(hass: Home
     history = diag["received"]["eeg_history"]
     assert history["active"] is True and history["covered_until"] == (today + timedelta(days=1)).isoformat()
     assert KT not in str(diag)
+
+
+async def test_older_history_is_rebuilt_once_with_the_stricter_rule(hass: HomeAssistant) -> None:
+    gap, dropped = TODAY - timedelta(days=200), TODAY - timedelta(days=100)
+    # Stand vor dem Neuaufbau: ein Tag fehlte (damals unvollständig), ein anderer war vorhanden.
+    old = EegHistory(hass, FakeClient(overrides={gap: _day(gap, complete=False)}), "e1")
+    await old.async_run(_recent(), TODAY)
+    old.data.pop("revision")  # so wie ihn 0.6.0 vor diesem Stand gespeichert hat
+    await old._async_save()
+    rows = await _rows(hass, K1)
+    assert day_start(gap) not in _starts(rows) and day_start(dropped) in _starts(rows)
+
+    # Neue Regel der Schnittstelle: der fehlende Tag ist vollständig, der andere nicht mehr.
+    client = FakeClient(overrides={dropped: _day(dropped, complete=False)})
+    new = EegHistory(hass, client, "e1")
+    await new.async_load()
+    await new.async_run(_recent(), TODAY)
+    assert len(client.calls) == 6  # einmal 12 Monate neu geholt
+    assert new.data["revision"] == eeg_history.HISTORY_REVISION
+    rows = await _rows(hass, K1)
+    starts = _starts(rows)
+    assert day_start(gap) in starts and day_start(dropped) not in starts
+    assert len(rows) == 363 and rows[-1]["sum"] == pytest.approx(363.0)
+    assert [r["sum"] for r in rows] == pytest.approx([float(i + 1) for i in range(363)])  # stetig, ohne Altlasten
+
+    # Weitere Läufe bauen nicht noch einmal neu auf.
+    await new.async_run(_recent(), TODAY)
+    again = EegHistory(hass, client, "e1")
+    await again.async_load()
+    await again.async_run(_recent(), TODAY)
+    assert len(client.calls) == 6
+
+
+async def test_interrupted_rebuild_resumes_without_clearing_again(hass: HomeAssistant) -> None:
+    old = EegHistory(hass, FakeClient(), "e1")
+    await old.async_run(_recent(), TODAY)
+    old.data.pop("revision")
+    await old._async_save()
+
+    client = FakeClient(errors={3: GruenLichtConnectionError("HTTP 429", retry_after=60)})
+    rebuild = EegHistory(hass, client, "e1")
+    await rebuild.async_load()
+    with patch.object(get_instance(hass), "async_clear_statistics", wraps=get_instance(hass).async_clear_statistics) as clear:
+        await rebuild.async_run(_recent(), TODAY)
+        assert clear.call_count == 1 and len(client.calls) == 3
+        assert len(await _rows(hass, K1)) == 124  # nach dem Leeren nur die Abschnitte 1 und 2
+
+        restarted = EegHistory(hass, client, "e1")
+        await restarted.async_load()
+        await restarted.async_run(_recent(), TODAY)
+        assert clear.call_count == 1  # nicht noch einmal geleert
+    assert client.calls[3][0] == "2030-04-05" and len(client.calls) == 7
+    rows = await _rows(hass, K1)
+    assert len(rows) == 364 and rows[-1]["sum"] == pytest.approx(364.0)
+
+
+async def test_new_series_does_not_rebuild(hass: HomeAssistant) -> None:
+    client = FakeClient()
+    history = EegHistory(hass, client, "e1")
+    with patch.object(get_instance(hass), "async_clear_statistics") as clear:
+        await history.async_run(_recent(), TODAY)
+        await history.async_run(_recent(), TODAY)
+    clear.assert_not_called()
+    assert history.data["revision"] == eeg_history.HISTORY_REVISION and len(client.calls) == 6
+
