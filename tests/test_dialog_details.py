@@ -126,7 +126,7 @@ def test_wrong_member_explains_new_setup() -> None:
     folder = Path(__file__).parent.parent / "custom_components" / "eeg_gruenlicht" / "translations"
     de = json.loads((folder / "de.json").read_text(encoding="utf-8"))
     text = de["config"]["abort"]["wrong_member"]
-    assert "Entferne diese Integration" in text and "neuen Kurzcode" in text
+    assert "Entfernen Sie diese Integration" in text and "neuen Kurzcode" in text
 
 
 async def test_diagnostics_without_names_serials_or_member_data(hass: HomeAssistant, aioclient_mock) -> None:

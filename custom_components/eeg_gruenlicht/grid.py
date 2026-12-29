@@ -62,8 +62,8 @@ TRANSPORT = GridTransport()
 
 # Absatz im ersten Schritt des Dialogs; nur solange die Übertragung möglich ist.
 INIT_PARAGRAPH = {
-    "de": "\n\n**Live-Netzbezug teilen** · EEG-Prognose: Je Viertelstunde, wie viel Strom du aus dem Netz bezogen "
-          "und, wenn Home Assistant das misst, eingespeist hast, aus den Netz-Zählern deines Energie-Dashboards. "
+    "de": "\n\n**Live-Netzbezug teilen** · EEG-Prognose: Je Viertelstunde, wie viel Strom Sie aus dem Netz bezogen "
+          "und, wenn Home Assistant das misst, eingespeist haben, aus den Netz-Zählern Ihres Energie-Dashboards. "
           "Damit kann die EEG ihren aktuellen Verbrauch und Überschuss besser schätzen und vorhersagen, weil die "
           "Zählerwerte des Netzbetreibers erst nach Tagen eintreffen. Eigene Freigabe, unabhängig von der "
           "Live-Erzeugung.",
